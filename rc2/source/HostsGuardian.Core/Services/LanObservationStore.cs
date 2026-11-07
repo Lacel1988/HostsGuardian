@@ -15,6 +15,16 @@ public sealed class LanObservationStore
     {
         lock (_gate)
         {
+            // Read the bounded provider snapshot once. Multicast observations can exist
+            // without an ARP/NDP neighbour; they never enter the binding producer.
+            var fingerprints = _fingerprints(now).Take(128).Where(e =>
+                e.ObservedAtUtc >= now.AddMinutes(-5) && e.ObservedAtUtc <= now.AddSeconds(5) &&
+                (e.ExpiresAtUtc is null || e.ExpiresAtUtc>now) &&
+                e.Provider is "mDNS" or "SSDP" && e.Value.Length <= 256 && !e.Value.Any(char.IsControl) &&
+                IPAddress.TryParse(e.Address, out var address) && !IPAddress.IsLoopback(address) &&
+                !address.Equals(IPAddress.Any) && !address.Equals(IPAddress.IPv6Any) &&
+                !address.Equals(IPAddress.Broadcast) && !address.IsIPv6Multicast &&
+                !(address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && address.GetAddressBytes()[0] >= 224)).ToArray();
             foreach (var key in _devices.Where(p => (p.Value.LastReadAtUtc ?? p.Value.LastObservedUtc) < now.AddMinutes(-10)).Select(p => p.Key).ToArray()) _devices.Remove(key);
             foreach (var evidence in observations.Take(128))
             {
@@ -36,8 +46,29 @@ public sealed class LanObservationStore
                     EvidenceOmitted = device.EvidenceOmitted + Math.Max(0,retained.Count-8),
                     Evidence = retained.OrderByDescending(e => e.ObservedAtUtc).Take(8).ToArray() };
             }
+            foreach(var key in _devices.Keys.Where(k=>k.StartsWith("fingerprint|address:",StringComparison.Ordinal)).ToArray())
+                if(_devices.Any(p=>p.Key!=key && p.Value.Evidence.Any(e=>_devices[key].Evidence.Any(f=>f.Address==e.Address))))_devices.Remove(key);
+            foreach (var group in fingerprints.GroupBy(e => e.Address, StringComparer.Ordinal))
+            {
+                var key = "fingerprint|address:" + group.Key;
+                if (_devices.Any(p => p.Key != key && p.Value.Evidence.Any(e => e.Address == group.Key)))
+                {
+                    // Replace visibility-only rows, without importing their GUID or history
+                    // into a MAC observation based on an address match.
+                    _devices.Remove(key);
+                    continue;
+                }
+                var seen = group.Max(e => e.ObservedAtUtc);
+                if (!_devices.TryGetValue(key, out var device))
+                {
+                    if (_devices.Count >= 64) continue; // Never evict neighbour evidence for advertisements.
+                    device = new(Guid.NewGuid(), "SESSION / PROVISIONAL", "OBSERVED", seen, seen, []);
+                }
+                _devices[key] = device with { LastObservedUtc = seen, LastReadAtUtc = seen,
+                    Evidence = [new(group.Key, "", "", "OBSERVED: multicast response; MAC/interface and identity unknown", seen)] };
+            }
             return _devices.Values.OrderByDescending(d => d.LastObservedUtc).Select(d=>d with {Classification=DeviceClassifier.Classify(
-                _fingerprints(now).Where(e=>d.EvidenceOmitted==0 && d.Evidence.Any(n=>n.Address==e.Address && n.ObservedAtUtc>=now.AddMinutes(-5)) && _devices.Values.Count(other=>other.Evidence.Any(n=>n.Address==e.Address))==1)
+                fingerprints.Where(e=>d.EvidenceOmitted==0 && d.Evidence.Any(n=>n.Address==e.Address && n.ObservedAtUtc>=now.AddMinutes(-5)) && _devices.Values.Count(other=>other.Evidence.Any(n=>n.Address==e.Address))==1)
                 .Concat(d.Evidence.Where(e=>e.Hostname!="").Select(e=>new FingerprintEvidence(e.Address,"Hostname","Hostname",e.Hostname,e.ObservedAtUtc)))
                 .Concat(d.Evidence.Where(e=>e.Mac!="").Select(e=>new FingerprintEvidence(e.Address,"Neighbour/OUI","MAC scope",e.PrivateMacPossible?"Locally administered; vendor unavailable":DeviceDiscoveryService.GuessVendor(e.Mac) is {Length:>0} vendor?"Weak vendor hint: "+vendor:"Globally administered; vendor unavailable",e.ObservedAtUtc))),now)}).Select(d=>d with {LastReliableClassification=_classificationMemory.Update(d.ObservationDeviceId,d.Classification!,now)}).ToArray();
         }

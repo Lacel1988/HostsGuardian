@@ -15,8 +15,23 @@ public static class Program
     [STAThread] public static void Main(string[] args)
     {
         var app=new Application{ShutdownMode=ShutdownMode.OnMainWindowClose};app.Resources.MergedDictionaries.Add((ResourceDictionary)Application.LoadComponent(new Uri("Styles.xaml",UriKind.Relative)));Theme.Initialize();
+        if(args.Length==2 && args[0]=="--verify-binding-identity")
+        {
+            try { BindingIdentityChecks.Run(args[1]); }
+            catch(Exception ex) { Directory.CreateDirectory(args[1]);File.WriteAllText(Path.Combine(args[1],"failure.txt"),ex.ToString());Environment.ExitCode=1; }
+            finally { app.Shutdown(); }
+            return;
+        }
+        if(args.Length==2 && args[0]=="--verify-fingerprinting")
+        {
+            try { FingerprintChecks.Run(args[1]); }
+            catch(Exception ex) { Directory.CreateDirectory(args[1]);File.WriteAllText(Path.Combine(args[1],"failure.txt"),ex.ToString());Environment.ExitCode=1; }
+            finally { app.Shutdown(); }
+            return;
+        }
         var verification=args.Length==3&&(args[0]=="--verify-rbac"||args[0]=="--verify-block-list-restart")?args[2]:null;
         var window=new PrototypeWindow(verification==null){ReleaseCandidate=true,AutoStartup=false,SkipLogin=false};
+        window.Title="HostsGuardian – DEVELOPMENT CANDIDATE – NOT APPROVED RELEASE";
         if(args.Length==2&&args[0]=="--isolated-demo")
         {
             using var fixture=JsonDocument.Parse(File.ReadAllBytes(args[1]));var root=fixture.RootElement;
@@ -26,7 +41,7 @@ public static class Program
             window.ConnectionProvider=_=>Task.FromResult(connection);
             window.Title="HostsGuardian – IZOLÁLT Domain Block List demó";
         }
-        if(verification!=null)window.Loaded+=async(_,_)=>{try{if(args[0]=="--verify-block-list-restart")await window.RunBlockListRestartCheck(args[1],verification);else await window.RunIntegratedChecks(args[1],verification);}catch(Exception ex){Directory.CreateDirectory(verification);File.WriteAllText(Path.Combine(verification,"failure.txt"),ex.GetType().Name+": "+ex.Message);Environment.ExitCode=1;}finally{window.Close();}};
+        if(verification!=null)window.Loaded+=async(_,_)=>{try{if(args[0]=="--verify-block-list-restart")await window.RunBlockListRestartCheck(args[1],verification);else await window.RunIntegratedChecks(args[1],verification);}catch(Exception ex){Directory.CreateDirectory(verification);File.WriteAllText(Path.Combine(verification,"failure.txt"),ex.ToString());Environment.ExitCode=1;}finally{window.Close();}};
         app.Run(window);
     }
 

@@ -27,6 +27,12 @@ public sealed partial class PrototypeWindow
   foreach(bool light in new[]{true,false}){ChangeTheme(light);await Task.Delay(100);Check("Login theme fits "+light,LoginScrollableHeight<1);}
   await LoginToEngine("admin",Guid.NewGuid().ToString());Check("Wrong password never unlocks",LoginVisible&&!BackendSessionActive&&!DashboardVisible&&(LoginShieldProgress??0)==0);
   await Login("admin",true);if(EngineData.Instance!="wpf-rbac-fixture")throw new InvalidOperationException("QA refuses non-fixture Engine before any user or policy write");Check("Admin role is server-provided",IsAdmin&&CanChangeRules);
+  Navigate("Eszközök");await Wait(()=>EngineData.Devices.Any(r=>r["Address"].Contains("192.0.2.200")));
+  var printer=EngineData.Devices.Single(r=>r["Address"].Contains("192.0.2.200"));
+  var neutral=EngineData.Devices.Single(r=>r["Address"].Contains("192.0.2.201"));
+  Check("Actual HTTPS-to-WPF provisional devices keep separate Printer and Unknown categories",printer["CategoryId"]=="Printer"&&neutral["CategoryId"]=="Unknown"&&printer.Key.StartsWith("observation:")&&neutral.Key.StartsWith("observation:"));
+  Check("Devices page uses shared icon template without enabling enforcement",EngineGrid!.Columns.OfType<DataGridTemplateColumn>().Count()==1&&!printer["Binding"].StartsWith("Fresh Engine binding"));
+  await RunDeviceAcceptanceChecks(output,Check);
   await RunBlockListUiChecks(output, Check);
   foreach(var view in new[]{"Áttekintés","Eszközök","Tevékenység","Security Insights","Diagnosztika","Domainek és policy","Beállítások"}){Navigate(view);await Task.Delay(100);Check("Admin navigation "+view,BackendSessionActive&&!LoginVisible);}
   await Wait(()=>Find("CreateServerUser")!=null);Find("CreateServerUser")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));await Task.Delay(100);
@@ -36,12 +42,14 @@ public sealed partial class PrototypeWindow
   var users=await userSession!.Call("/v1/users");var created=users!.Value.EnumerateArray().Single(u=>u.GetProperty("name").GetString()=="qa.created.in.wpf");Check("WPF create persists role and assignment in Engine",created.GetProperty("role").GetString()=="Operator"&&created.GetProperty("devices").GetArrayLength()==1);
   await EndEngineSession("Test logout");Check("Logout returns to login",LoginVisible&&!BackendSessionActive&&!DashboardVisible);
   await Login("operator");Check("Operator cannot administer users",!IsAdmin&&CanChangeRules&&userSession!.Devices.Length==1);
+  try {await SaveDeviceCategory("registry:"+userSession!.Devices.Single(),"Laptop");Check("Operator category write denied",false);}catch(InvalidOperationException){Check("Operator category write denied",true);}
   Navigate("Beállítások");await Task.Delay(100);Check("Operator management UI hidden",Find("CreateServerUser")==null);
   Navigate("Domainek és policy");await Wait(()=>Find("AddBlockDomain")?.IsEnabled==true);Check("Operator assigned rule control available",Find("AddBlockDomain")?.IsEnabled==true);
   var policy=await userSession!.Call("/v2/policy");Check("Operator actual HTTPS read is scoped",policy!.Value.GetProperty("policy").GetProperty("devices").GetArrayLength()==1);
   await EndEngineSession("Test logout");await Login("observer");Check("Observer cannot modify",!IsAdmin&&!CanChangeRules);
   Navigate("Domainek és policy");await Task.Delay(100);Check("Observer rule button disabled",Find("AddBlockDomain")?.IsEnabled==false);
   var observerPolicy=await userSession!.Call("/v2/policy");Check("Observer sees all devices",observerPolicy!.Value.GetProperty("policy").GetProperty("devices").GetArrayLength()==2);
+  try {await SaveDeviceCategory("registry:"+observerPolicy.Value.GetProperty("policy").GetProperty("devices")[0].GetProperty("deviceId").GetString(),"Laptop");Check("Observer category write denied",false);}catch(InvalidOperationException){Check("Observer category write denied",true);}
   Width=1000;Height=760;await EndEngineSession("Test logout");await Task.Delay(150);Check("Compact login fits",LoginVisible&&LoginScrollableHeight<1);
   Check("Demo authenticator cannot activate",!DemoLogin("admin",password)&&!BackendSessionActive);
  }

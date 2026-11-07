@@ -5,7 +5,7 @@
     <TargetFramework>net8.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>2.3.1</Version><InformationalVersion>2.3.1-rc.2+blocklist.0b501e3e0439</InformationalVersion>
+    <Version>2.3.1</Version><InformationalVersion>2.3.1-hybrid-v3-development-candidate</InformationalVersion>
   </PropertyGroup>
 
   <ItemGroup>

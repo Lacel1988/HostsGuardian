@@ -12,7 +12,7 @@ public sealed class EngineRow(string key):INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
 }
 public enum ProofState { Configured, Applied, Verified, Unknown, Unavailable }
-public sealed class EngineProjection
+public sealed partial class EngineProjection
 {
     public ObservableCollection<EngineRow> Devices{get;}=[];public ObservableCollection<EngineRow> Events{get;}=[];
     public Dictionary<string,EndpointRead> LastGood{get;}=new();public EngineSnapshot? Latest{get;private set;}public long Accepted{get;private set;}public int Regressions{get;private set;}
@@ -34,7 +34,7 @@ public sealed class EngineProjection
         if(Latest!=null&&(snapshot.Sequence<=Latest.Sequence||snapshot.ReceivedAt<Latest.ReceivedAt)){Regressions++;return false;}
         var newInstance=snapshot.Get("/dns/status")?.Usable==true?snapshot.Instance:null;
         if(newInstance!=null&&Instance!=null&&newInstance!=Instance&&LastGood.GetValueOrDefault("/dns/status")?.ObservedAt is {} previousTime&&snapshot.Get("/dns/status")?.ObservedAt is {} newTime&&newTime<previousTime){Regressions++;return false;}
-        if(newInstance!=null&&Instance!=null&&newInstance!=Instance){LastGood.Clear();Devices.Clear();Events.Clear();}
+        if(newInstance!=null&&Instance!=null&&newInstance!=Instance){LastGood.Clear();Devices.Clear();Events.Clear();classificationReadModel=new();}
         if(newInstance!=null)Instance=newInstance;
         var reads=new Dictionary<string,EndpointRead>();
         foreach(var (path,r) in snapshot.Reads)
@@ -45,9 +45,9 @@ public sealed class EngineProjection
         }
         Latest=snapshot with{Reads=reads};Accepted++;
         if(Fresh("/dns/status"))LastSuccess=snapshot.ReceivedAt;
-        if(Fresh("/v2/policy")||Fresh("/v2/discovery"))ProjectDevices();
+        if(Fresh("/v2/policy")||Fresh("/v2/discovery")||Fresh("/v2/bindings"))ProjectDevices();
         if(Fresh("/v2/dns-observations")||Fresh("/v2/operational-events?after=0"))ProjectEvents();
-        foreach(var row in Devices){row.Update(new Dictionary<string,string?>{["Freshness"]=Fresh("/v2/discovery")&&row.Present?"Current Engine response":"Stale / retained / unknown"});if(!Fresh("/v2/bindings"))row.Update(new Dictionary<string,string?>{["Binding"]="Unavailable / retained"});}
+        foreach(var row in Devices){row.Update(new Dictionary<string,string?>{["Freshness"]=Fresh("/v2/discovery")&&row.Present?"Current Engine response":"Stale / retained / unknown"});row.Update(new Dictionary<string,string?>{["Binding"]=BindingPresentation(row.Key,row.Raw("Id"),DateTimeOffset.UtcNow)});}
         return true;
     }
     void ProjectDevices()
@@ -57,21 +57,30 @@ public sealed class EngineProjection
         {
             var id=Json.S(registration,"deviceId");if(string.IsNullOrWhiteSpace(id))continue;
             all["registry:"+id]=new(){["Id"]=id,["Name"]=Json.S(Json.P(registration,"metadata"),"alias")??Json.S(registration,"name"),["Address"]=null,["Seen"]=null,["Identity"]="User registration; physical continuity unknown",["Source"]="/v2/policy",["Presence"]="Not observed in latest response"};
+            all["registry:"+id]["ConfirmedType"]=Json.S(Json.P(registration,"metadata"),"type");
         }
         if(Fresh("/v2/discovery"))foreach(var device in Json.A(Value("/v2/discovery")))
         {
             var identity=Json.P(device,"identity");var registered=Json.S(identity,"deviceId");var observation=Json.S(device,"observationDeviceId");
             var key=registered!=null?"registry:"+registered:observation!=null?"observation:"+observation:null;if(key==null)continue;
             if(!all.TryGetValue(key,out var values))all[key]=values=new(){["Id"]=registered??observation};
-            var evidence=Json.A(device,"evidence");values["Name"]=Json.S(identity,"friendlyName")??values.GetValueOrDefault("Name")??Json.S(identity,"observedHostname");
+            if(!Fresh("/v2/policy"))values["ConfirmedType"]=Devices.FirstOrDefault(r=>r.Key==key)?.Raw("ConfirmedType");
+            var evidence=Json.A(device,"evidence");values["Name"]=values.GetValueOrDefault("Name")??Json.S(identity,"friendlyName")??Json.S(identity,"observedHostname")??
+                (evidence.Select(e=>Json.S(e,"hostname")).Where(h=>h!=null).Distinct(StringComparer.OrdinalIgnoreCase).ToArray() is {Length:1} hosts ? hosts[0] : null);
             values["Address"]=string.Join(", ",evidence.Select(x=>Json.S(x,"address")).Where(x=>x!=null).Distinct());if(values["Address"]=="")values["Address"]=null;
             values["Seen"]=Json.S(device,"lastObservedUtc");values["Confidence"]=Json.S(identity,"confidence")??Json.S(device,"confidence");values["Identity"]=registered!=null?Loc.Pick("Regisztrált kapcsolat; fizikai azonosság nem igazolt","Registered association; physical identity unverified"):Loc.Pick("Ideiglenes megfigyelés; fizikai azonosság nem igazolt","Provisional observation; physical identity unverified");
             values["Source"]="/v2/discovery · "+string.Join("; ",evidence.Select(x=>Json.S(x,"provenance")).Where(x=>x!=null).Distinct().Take(2));values["Presence"]="Engine observation; online state unproven";
+            ProjectCategory(values,device,DateTimeOffset.UtcNow);
         }
         foreach(var (key,values) in all)
         {
-            values["Binding"]=!Fresh("/v2/bindings")?"Unavailable":Json.A(Value("/v2/bindings"),"observations").Any(x=>Json.S(x,"deviceId")==values.GetValueOrDefault("Id")&&Json.B(x,"validated")==true&&Json.T(x,"expiresAtUtc")>DateTimeOffset.UtcNow)?"Fresh Engine binding; effect unverified":"No fresh binding";
+            if(!values.ContainsKey("ObservationId"))values["ObservationId"]=Devices.FirstOrDefault(r=>r.Key==key)?.Raw("ObservationId");
+            if(!values.ContainsKey("Category"))ProjectCategory(values,null,DateTimeOffset.UtcNow);
+            values["Name"]??=Loc.Pick("Ismeretlen eszköz","Unknown device");
+            values["SeenDisplay"]=DeviceIconPresentation.Seen(values.GetValueOrDefault("Seen"));
+            values["Binding"]=BindingPresentation(key,values.GetValueOrDefault("Id"),DateTimeOffset.UtcNow);
         }
+        if(Fresh("/v2/policy"))foreach(var removed in Devices.Where(r=>r.Key.StartsWith("registry:",StringComparison.Ordinal)&&!all.ContainsKey(r.Key)).ToArray())Devices.Remove(removed);
         Merge(Devices,all,512,DateTimeOffset.UtcNow);
     }
     void ProjectEvents()
@@ -97,12 +106,12 @@ public sealed class EngineProjection
         var by=target.ToDictionary(x=>x.Key);
         foreach(var row in target){row.Present=incoming.ContainsKey(row.Key);if(!row.Present&&retain)row.Update(new Dictionary<string,string?>{["Presence"]="Not in latest response; retained observation",["Binding"]="Unknown / retained"});}
         if(!retain)foreach(var old in target.Where(x=>!x.Present).ToArray())target.Remove(old);
-        foreach(var (key,values) in incoming.Take(cap))
+        foreach(var (key,values) in incoming.Where(p=>p.Key.StartsWith("registry:",StringComparison.Ordinal)).Concat(incoming.Where(p=>!p.Key.StartsWith("registry:",StringComparison.Ordinal)).Take(cap)))
         {
             if(!by.TryGetValue(key,out var row)){row=new(key);target.Add(row);}row.Present=true;row.LastReceived=now;row.Update(values);
         }
-        foreach(var old in target.Where(x=>!x.Present&&now-x.LastReceived>TimeSpan.FromMinutes(10)).ToArray())target.Remove(old);
-        while(target.Count>cap)target.Remove(target.Where(x=>!x.Present).OrderBy(x=>x.LastReceived).FirstOrDefault()??target[0]);
+        foreach(var old in target.Where(x=>!x.Present&&!x.Key.StartsWith("registry:",StringComparison.Ordinal)&&now-x.LastReceived>TimeSpan.FromMinutes(10)).ToArray())target.Remove(old);
+        while(target.Count(x=>!x.Key.StartsWith("registry:",StringComparison.Ordinal))>cap)target.Remove(target.Where(x=>!x.Key.StartsWith("registry:",StringComparison.Ordinal)).OrderBy(x=>x.LastReceived).First());
     }
     public ProofState PolicyProof
     {

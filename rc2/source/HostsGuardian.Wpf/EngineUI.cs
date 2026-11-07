@@ -60,6 +60,7 @@ public sealed partial class PrototypeWindow
     public static string ErrorLabel(ReadError error)=>error switch{ReadError.Authentication=>Loc.Pick("Hitelesítési hiba (401)","Authentication failed (401)"),ReadError.Forbidden=>Loc.Pick("Hozzáférés megtagadva (403)","Access forbidden (403)"),ReadError.Tls=>Loc.Pick("A tanúsítvány ellenőrzése sikertelen","Certificate validation failed"),ReadError.Timeout=>Loc.Pick("A lekérdezés időtúllépéssel megszakadt","Request timed out"),ReadError.Unreachable=>Loc.Pick("A kapcsolat megszakadt vagy nem elérhető","Connection lost or unreachable"),ReadError.InvalidJson or ReadError.Schema=>Loc.Pick("A válasz formátuma hiányos vagy hibás","Response is malformed or incomplete"),ReadError.Server=>Loc.Pick("Az Engine kiszolgáló hibát jelzett","Engine server error"),ReadError.None=>Unknown,_=>error.ToString()};
     void RefreshEngineBindings(bool refreshTables=false)
     {
+        EngineData.RefreshDeviceCategories();
         foreach(var (text,get) in engineTexts){var value=get();if(text.Text!=value)text.Text=value;}
         if(refreshTables&&EngineGrid!=null){var selected=EngineGrid.SelectedItem;CollectionViewSource.GetDefaultView(EngineGrid.ItemsSource)?.Refresh();if(selected!=null&&EngineGrid.Items.Contains(selected))EngineGrid.SelectedItem=selected;}
         RefreshEngineChart();UpdateEngineFooter();
@@ -113,9 +114,10 @@ public sealed partial class PrototypeWindow
     {
         var search=Input(engineDeviceSearch,"EngineDeviceSearch");search.TextChanged+=(_,_)=>{engineDeviceSearch=search.Text;CollectionViewSource.GetDefaultView(EngineData.Devices).Refresh();};page.Children.Add(Field(Loc.Pick("Keresés név, IP vagy Engine-azonosító alapján","Search name, IP or Engine identity"),search));
         var view=CollectionViewSource.GetDefaultView(EngineData.Devices);view.Filter=x=>x is EngineRow r&&new[]{"Name","Id","Address"}.Any(k=>(r.Raw(k)??"").Contains(engineDeviceSearch,StringComparison.OrdinalIgnoreCase));
-        var grid=EngineTable(EngineData.Devices,("Eszköz","Device","Name",170),("IP-címek","IP addresses","Address",165),("Identitásbizonyíték","Identity evidence","Identity",230),("Binding","Binding","Binding",190),("Utolsó megfigyelés","Last observation","Seen",210),("Jelenlét","Presence","Presence",250),("Engine ID","Engine ID","Id",290));grid.SelectedItem=EngineData.Devices.FirstOrDefault(x=>x.Key==selectedEngineDevice);grid.SelectionChanged+=(_,_)=>{if(grid.SelectedItem is EngineRow r)selectedEngineDevice=r.Key;};page.Children.Add(grid);
+        var grid=EngineTable(EngineData.Devices,("Eszköz","Device","Name",180),("IP-címek","IP addresses","Address",165),("Felismerés","Recognition","Recognition",155),("Utoljára megfigyelve","Last observed","SeenDisplay",175));grid.SelectedItem=EngineData.Devices.FirstOrDefault(x=>x.Key==selectedEngineDevice);grid.SelectionChanged+=(_,_)=>{if(grid.SelectedItem is EngineRow r)selectedEngineDevice=r.Key;};page.Children.Add(grid);
+        grid.Columns.Insert(1,DeviceIconPresentation.Column());
         page.Children.Add(Ui.Text(Loc.Pick("A lista automatikus frissítése nem hálózati discovery. A hiányzó sor rövid ideig megmarad, ismeretlen jelenléttel; a kliens nem alkot új eszközidentitást.","Automatic list refresh is not network discovery. Missing rows are temporarily retained with unknown presence; the client creates no device identity.")));
-        page.Children.Add(Actions(("Részletek",()=>{if(grid.SelectedItem is EngineRow r)Modal(Loc.Pick("Engine-eszköz","Engine device"),Ui.Text(r["Id"]+"\n"+r["Source"]+"\n"+r["Presence"]));},"EngineDeviceDetails")));
+        page.Children.Add(Actions(("Részletek",()=>{if(grid.SelectedItem is EngineRow r)ShowDeviceDetails(r);},"EngineDeviceDetails")));
     }
     bool EngineEventMatches(EngineRow r)
     {

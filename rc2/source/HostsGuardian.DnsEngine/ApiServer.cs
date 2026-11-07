@@ -253,7 +253,16 @@ public sealed partial class ApiServer : IAsyncDisposable
             if (!document.RootElement.TryGetProperty("expectedRevision", out _)) throw new ArgumentException();
             var request = document.RootElement.Deserialize<FullPolicyReplace>(PolicyPersistence.JsonOptions) ?? throw new ArgumentException();
             if (string.IsNullOrWhiteSpace(request.ExpectedInstanceId)) throw new ArgumentException();
-            await WritePolicyResultAsync(context, _policy.ReplaceFull(request), false);
+            if (HostsGuardian.Core.Services.IdentityReconciliation.HasIdentityChange(_policy.ReadFullPolicy().Policy, request.Policy))
+            {
+                // A MAC replacement must not silently discard fields owned by a newer policy client.
+                request = document.RootElement.Deserialize<FullPolicyReplace>(new JsonSerializerOptions(PolicyPersistence.JsonOptions)
+                { UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow }) ?? throw new ArgumentException();
+            }
+            var result = context.Items.TryGetValue(PrincipalKey, out var principal) && principal is AuthenticatedUser admin && _users is not null
+                ? _users.WithCurrent(admin, current => _policy.ReplaceFull(request, current.Role == UserRole.Admin))
+                : _policy.ReplaceFull(request);
+            await WritePolicyResultAsync(context, result, false);
             return;
         }
         if (context.Request.Method == "POST" && path == "/v2/bindings/replace")
@@ -432,7 +441,7 @@ public sealed partial class ApiServer : IAsyncDisposable
             context.Response.StatusCode = result.FailureCategory switch
             {
                 "InvalidPolicy" => 400,
-                "RestoreFault" or "NotLoaded" or "RevisionExhausted" or "RevisionConflict" or "InstanceConflict" => 409,
+                "RestoreFault" or "NotLoaded" or "RevisionExhausted" or "RevisionConflict" or "InstanceConflict" or "IdentityConflict" => 409,
                 _ => 503
             };
             return context.Response.WriteAsJsonAsync(new { ok = false, error = result.Message,

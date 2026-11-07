@@ -14,7 +14,7 @@ public static class FingerprintDiscovery
     private static DateTimeOffset _last;
     public static string LastReport {get;private set;}="Discovery not requested; absence of evidence is not absence of capability.";
     public static string Clean(string value)=>new(value.Where(c=>!char.IsControl(c)).Take(256).ToArray());
-    public static FingerprintEvidence[] Snapshot(DateTimeOffset now)=>Volatile.Read(ref _evidence).Where(e=>e.ObservedAtUtc>=now.AddMinutes(-5)).ToArray();
+    public static FingerprintEvidence[] Snapshot(DateTimeOffset now)=>Volatile.Read(ref _evidence).Where(e=>e.ObservedAtUtc>=now.AddMinutes(-5) && (e.ExpiresAtUtc is null || e.ExpiresAtUtc>now)).ToArray();
     private static bool Local(IPAddress address)=>NetworkInterface.GetAllNetworkInterfaces().Where(n=>n.OperationalStatus==OperationalStatus.Up && n.NetworkInterfaceType is NetworkInterfaceType.Ethernet or NetworkInterfaceType.Wireless80211)
         .SelectMany(n=>n.GetIPProperties().UnicastAddresses).Any(a=>a.Address.AddressFamily==address.AddressFamily && SamePrefix(a.Address,address,a.PrefixLength));
     private static bool SamePrefix(IPAddress a,IPAddress b,int bits)
@@ -31,7 +31,9 @@ public static class FingerprintDiscovery
             using var timeout=CancellationTokenSource.CreateLinkedTokenSource(cancel);timeout.CancelAfter(TimeSpan.FromSeconds(5));
             var rows=new List<FingerprintEvidence>();var notes=new List<string>();
             await Task.WhenAll(Collect("mDNS",rows,notes,timeout.Token),Collect("SSDP",rows,notes,timeout.Token));
-            Volatile.Write(ref _evidence,rows.DistinctBy(e=>(e.Address,e.Provider,e.Kind,e.Value)).Take(128).ToArray());
+            Volatile.Write(ref _evidence,rows.OrderByDescending(e=>e.ObservedAtUtc)
+                .ThenBy(e=>e.ExpiresAtUtc ?? e.ObservedAtUtc.AddMinutes(5))
+                .DistinctBy(e=>(e.Address,e.Provider,e.Kind,e.Value)).Take(128).ToArray());
             LastReport=$"Bounded IPv4 multicast discovery: {rows.Count} evidence items. "+string.Join(" ",notes)+" IPv6 multicast provider not implemented; no reply is inconclusive.";
         }
         finally{Gate.Release();}
@@ -55,13 +57,13 @@ public static class FingerprintDiscovery
                 var address=packet.RemoteEndPoint.Address.ToString();var now=DateTimeOffset.UtcNow;
                 var parsed=provider=="mDNS"?ParseMdns(packet.Buffer,address,now):ParseSsdp(packet.Buffer,address,now);
                 lock(rows){rows.AddRange(parsed.Take(Math.Max(0,128-rows.Count)));}
-                if(provider=="SSDP" && descriptions.Count<4)
+                if(provider=="SSDP" && parsed.Length>0 && descriptions.Count<4)
                 {
                     var location=SsdpHeaders(packet.Buffer).GetValueOrDefault("location","");
                     if(SafeLocation(location,address) && descriptions.Add(location))
                     {
                         var description=await Description(location,address,cancel);
-                        lock(rows){rows.AddRange(description.Take(Math.Max(0,128-rows.Count)));}
+                        lock(rows){rows.AddRange(description.Select(e=>e with {ExpiresAtUtc=parsed[0].ExpiresAtUtc}).Take(Math.Max(0,128-rows.Count)));}
                     }
                 }
             }
@@ -98,9 +100,17 @@ public static class FingerprintDiscovery
             var result=new List<FingerprintEvidence>();
             for(var i=0;i<records;i++)
             {
-                var owner=Name(ref pos);var type=U16(pos);var expired=pos+8<=packet.Length && packet.AsSpan(pos+4,4).SequenceEqual(new byte[4]);pos+=8;var length=U16(pos);pos+=2;var end=pos+length;if(end>packet.Length)throw new FormatException();
-                if(type==12 && !expired){var targetPos=pos;var target=Name(ref targetPos);if(targetPos>end)throw new FormatException();
-                    if(owner.Equals("_services._dns-sd._udp.local",StringComparison.OrdinalIgnoreCase) && target.StartsWith('_') && target.EndsWith(".local",StringComparison.OrdinalIgnoreCase))result.Add(new(address,"mDNS","Service",target,now));}
+                var owner=Name(ref pos);var type=U16(pos);var internetClass=(U16(pos+2)&0x7fff)==1;if(pos+8>packet.Length)throw new FormatException();
+                var ttl=System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(packet.AsSpan(pos+4,4));var expired=ttl==0;pos+=8;var length=U16(pos);pos+=2;var end=pos+length;if(end>packet.Length)throw new FormatException();
+                if(type==12 && internetClass && !expired){var targetPos=pos;var target=Name(ref targetPos);if(targetPos>end)throw new FormatException();
+                    string? service=null;
+                    // RFC 6763 sections 4 and 9: normal instance browsing and
+                    // service-type enumeration are distinct PTR record forms.
+                    bool ServiceType(string name)=>System.Text.RegularExpressions.Regex.IsMatch(name,
+                        @"^_[a-z0-9-]+\._(tcp|udp)\.local$",System.Text.RegularExpressions.RegexOptions.IgnoreCase|System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+                    if(owner.Equals("_services._dns-sd._udp.local",StringComparison.OrdinalIgnoreCase) && ServiceType(target))service=target;
+                    else if(ServiceType(owner) && target.Length>owner.Length+1 && target.EndsWith("."+owner,StringComparison.OrdinalIgnoreCase))service=owner;
+                    if(service is not null)result.Add(new(address,"mDNS","Service",service.ToLowerInvariant(),now){ExpiresAtUtc=now.AddSeconds(Math.Min(ttl,300u))});}
                 pos=end;
             }
             return result.ToArray();
@@ -116,7 +126,18 @@ public static class FingerprintDiscovery
     }
     public static FingerprintEvidence[] ParseSsdp(byte[] packet,string address,DateTimeOffset now)
     {
-        var h=SsdpHeaders(packet);return h.TryGetValue("st",out var role)?[new(address,"SSDP","DeviceRole",Clean(role),now)]:[];
+        var h=SsdpHeaders(packet);if(!h.TryGetValue("st",out var role))return [];
+        var lifetime=300;
+        if(h.TryGetValue("cache-control",out var cache))
+        {
+            var ages=cache.Split(',').Select(s=>s.Split('=',2,StringSplitOptions.TrimEntries))
+                .Where(p=>p[0].Equals("max-age",StringComparison.OrdinalIgnoreCase)).ToArray();
+            if(ages.Length>1)return [];
+            if(ages.Length==1 && (ages[0].Length!=2 || !uint.TryParse(ages[0][1].Trim('"'),System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture,out var seconds) || seconds==0))return [];
+            if(ages.Length==1)lifetime=(int)Math.Min(uint.Parse(ages[0][1].Trim('"'),System.Globalization.CultureInfo.InvariantCulture),300u);
+        }
+        return [new(address,"SSDP","DeviceRole",Clean(role),now){ExpiresAtUtc=now.AddSeconds(lifetime)}];
     }
     public static bool SafeLocation(string location,string peer)=>Uri.TryCreate(location,UriKind.Absolute,out var uri) && uri.Scheme=="http" && uri.UserInfo=="" && uri.Fragment=="" && location.Length<=512 && IPAddress.TryParse(uri.Host,out var host) && IPAddress.TryParse(peer,out var address) && host.Equals(address) && !IPAddress.IsLoopback(host) && !host.Equals(IPAddress.Any);
     private static async Task<FingerprintEvidence[]> Description(string location,string address,CancellationToken cancel)

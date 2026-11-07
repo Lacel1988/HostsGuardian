@@ -13,7 +13,9 @@ public sealed class ActiveBindingProducer(AddressBindingStore store,Func<FullDns
     private ValidatorHealth _health=new("UNKNOWN","Not checked",false,DateTimeOffset.MinValue);
     public ValidatorHealth Health=>Volatile.Read(ref _health);
     private readonly Dictionary<(string,string),(EndpointValidationResult Result,Guid Device,string RegisteredMac)> _accepted=new();
-    private readonly Dictionary<(string,string),DateTimeOffset> _attempts=new();
+    // Scope-lifetime budget is keyed by DeviceId: IP/interface churn cannot reset it.
+    private sealed record Attempt(int Count,DateTimeOffset Last,DateTimeOffset RetryAfter);
+    private readonly Dictionary<Guid,Attempt> _attempts=new();
     private DateTimeOffset Now=>clock?.Invoke() ?? DateTimeOffset.UtcNow;
     private bool Active=>activeValidationEnabled && scope?.IsActive==true;
     private void UpdateHealth(bool ready)
@@ -60,18 +62,22 @@ public sealed class ActiveBindingProducer(AddressBindingStore store,Func<FullDns
                DevicePolicyIdentity.NormalizeMac(row.Mac)!=value.RegisteredMac)_accepted.Remove(key);
         }
         Publish(); // Invalidate before awaiting any helper response.
-        var keys=candidates.Select(e=>(e.Interface,e.Address)).ToHashSet();
-        foreach(var key in _attempts.Keys.Where(k=>!keys.Contains(k)).ToArray())_attempts.Remove(key);
-        // Two exact candidates per refresh, no subnet sweep. Oldest attempt first prevents starvation.
-        var due=ready?candidates.Where(e=>!_attempts.TryGetValue((e.Interface,e.Address),out var last) || now-last>=TimeSpan.FromSeconds(30))
-            .OrderBy(e=>_attempts.GetValueOrDefault((e.Interface,e.Address),DateTimeOffset.MinValue)).Take(2).ToArray():[];
+        // Existing valid bindings need no active probe. Missing identity alone never expands scope.
+        var due=ready?candidates.Where(e=>{
+            var registration=RegisteredMacCorrelation.Find(current,[e.Mac],read.Evidence.Count(x=>DevicePolicyIdentity.NormalizeMac(x.Mac)==DevicePolicyIdentity.NormalizeMac(e.Mac)),true)!;
+            var context=new DnsRequestContext(DnsTransport.Udp,e.Address,0,now,null);
+            if(AddressBindingStore.Resolve(store.ReadFor(context),current,context,now).DeviceId==registration.DeviceId)return false;
+            return !_attempts.TryGetValue(registration.DeviceId,out var attempt) ||
+                attempt.Count<2 && now>=attempt.Last && now>=attempt.RetryAfter;
+        }).OrderBy(e=>_attempts.GetValueOrDefault(RegisteredMacCorrelation.Find(current,[e.Mac],1,true)!.DeviceId)?.Last ?? DateTimeOffset.MinValue).Take(2).ToArray():[];
         foreach(var row in due)
         {
             scope!.ValidateRegistry(policy());
             if(!Active || scope.RemainingSeconds<3)break; // Do not start work without the full bounded exchange budget.
-            if(_attempts.Count>=64 && !_attempts.ContainsKey((row.Interface,row.Address)))break;
-            var key=(row.Interface,row.Address);_attempts[key]=now;
+            var key=(row.Interface,row.Address);
             var registration=RegisteredMacCorrelation.Find(current,[row.Mac],read.Evidence.Count(x=>DevicePolicyIdentity.NormalizeMac(x.Mac)==DevicePolicyIdentity.NormalizeMac(row.Mac)),true)!;
+            var prior=_attempts.GetValueOrDefault(registration.DeviceId);
+            _attempts[registration.DeviceId]=new((prior?.Count ?? 0)+1,now,now.AddSeconds(30));
             var request=new EndpointValidationRequest(Guid.NewGuid().ToString("N"),row.Address,row.Interface);
             EndpointValidationResult? result;
             try{using var bounded=CancellationTokenSource.CreateLinkedTokenSource(cancellation);bounded.CancelAfter(TimeSpan.FromSeconds(Math.Min(3,scope.RemainingSeconds)));result=await validator.ValidateAsync(request,bounded.Token).WaitAsync(bounded.Token);}catch{result=null;}
@@ -80,7 +86,11 @@ public sealed class ActiveBindingProducer(AddressBindingStore store,Func<FullDns
             if(Active && scope.Devices.Contains(registration.DeviceId) && ValidResult(request,result,Now) && latestRead.Complete && latestRead.Evidence.Length<64 && latestRead.ReadAtUtc<=Now && Now-latestRead.ReadAtUtc<TimeSpan.FromSeconds(20) && latestRow.Length==1 && !latestRow[0].NeighborState.Split('/').Any(s=>s is "FAILED" or "INCOMPLETE") && latestRow[0].Interface==row.Interface &&
                DevicePolicyIdentity.NormalizeMac(latestRow[0].Mac)==result!.Macs[0] && RegisteredMacCorrelation.Find(latest,[result.Macs[0]],latestRead.Evidence.Count(e=>DevicePolicyIdentity.NormalizeMac(e.Mac)==result.Macs[0]),true)?.DeviceId==registration.DeviceId)
                 _accepted[key]=(result!,registration.DeviceId,result!.Macs[0]);
-            else _accepted.Remove(key);
+            else {
+                _accepted.Remove(key);
+                var attempted=_attempts[registration.DeviceId];
+                _attempts[registration.DeviceId]=attempted with{RetryAfter=now.AddMinutes(5)};
+            }
         }
         Publish();
         UpdateHealth(ready);

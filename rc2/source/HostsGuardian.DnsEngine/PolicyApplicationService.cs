@@ -118,7 +118,7 @@ public sealed class PolicyApplicationService
         }
     }
 
-    public PolicyApplicationResult ReplaceFull(FullPolicyReplace request)
+    public PolicyApplicationResult ReplaceFull(FullPolicyReplace request, bool identityAdminApproved = false)
     {
         var candidate = FullPolicyValidation.Canonicalize(request.Policy); // validate before any mutation
         lock (_mutationGate)
@@ -130,6 +130,9 @@ public sealed class PolicyApplicationService
                 return Failure("RevisionConflict", "Policy changed; read and review before retrying");
             if (State.GetSnapshot().Policy?.SchemaVersion == 4 && candidate.SchemaVersion < 4)
                 return Failure("InvalidPolicy", "Schema downgrade would discard saved domains");
+            var identityFailure = HostsGuardian.Core.Services.IdentityReconciliation.TransitionFailure(
+                State.GetSnapshot().Policy ?? FullDnsPolicy.Empty, candidate, identityAdminApproved, DateTimeOffset.UtcNow);
+            if(identityFailure is not null)return Failure("IdentityConflict", identityFailure);
             return Commit(candidate, false);
         }
     }
