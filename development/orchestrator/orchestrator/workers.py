@@ -1,51 +1,386 @@
 """Bounded subprocess execution and configured capability-based workers."""
 from dataclasses import asdict
+from contextvars import ContextVar
+from contextlib import ExitStack, contextmanager
+import hashlib
+from pathlib import Path
 import os
 import shlex
 import subprocess
+from tempfile import TemporaryDirectory, gettempdir
 import time
 import uuid
 import sys
+import errno
+from .budget import active_budget, bounded_timeout, checkpoint
 from .model import Outcome, Result, WorkerState
 from .snapshot import script
 
+# Trusted runner observations, separate from worker stdout/claimed success.
+# Process-local evidence only; this does not authenticate hostile Python code.
+process_receipts = ContextVar('managed_process_receipts', default=None)
+protected_git = ContextVar('protected_git', default=None)
+
+
+@contextmanager
+def locked_windows_path(path, directory=False):
+    """Keep a Windows object in place and exclude writers to an opened file."""
+    import ctypes as c
+    from ctypes import wintypes as w
+    kernel = c.WinDLL('kernel32', use_last_error=True)
+    open_file = kernel.CreateFileW
+    open_file.argtypes = (w.LPCWSTR, w.DWORD, w.DWORD, w.LPVOID,
+                          w.DWORD, w.DWORD, w.HANDLE)
+    open_file.restype = w.HANDLE
+    close = kernel.CloseHandle
+    close.argtypes = (w.HANDLE,)
+    flags = 0x200000 | (0x02000000 if directory else 0)
+    handle = open_file(str(path), 1 if directory else 0x80000000,
+                       3 if directory else 1, None, 3, flags, None)
+    if handle == c.c_void_p(-1).value:
+        raise OSError(0, 'Cannot lock protected Git path', str(path), c.get_last_error())
+    try:
+        info = path.lstat()
+        if getattr(info, 'st_file_attributes', 0) & 0x400:
+            raise ValueError('Reparse object in the protected execution path')
+        yield
+    finally:
+        close(handle)
+
+
+def assert_private_git_directory(path):
+    from ctypes import byref, c_void_p, c_ubyte, c_ushort, c_wchar_p
+    from ctypes import wintypes as w
+    from .windows_operator import api, checked, process_sid
+
+    owner, dacl, descriptor = c_void_p(), c_void_p(), c_void_p()
+    result = api('advapi32', 'GetNamedSecurityInfoW', w.DWORD, w.LPWSTR, w.DWORD,
+                 w.DWORD, c_void_p, c_void_p, c_void_p, c_void_p, c_void_p)(
+                     str(path), 1, 5, byref(owner), None, byref(dacl), None, byref(descriptor))
+    if result:
+        raise OSError(result, 'Cannot read private Git directory ACL')
+    free = api('kernel32', 'LocalFree', c_void_p, c_void_p)
+
+    def sid_text(sid):
+        text = c_wchar_p()
+        checked(api('advapi32', 'ConvertSidToStringSidW', w.BOOL, c_void_p,
+                    c_void_p)(sid, byref(text)))
+        try:
+            return text.value
+        finally:
+            free(text)
+
+    try:
+        owners = {process_sid(), 'S-1-5-32-544', 'S-1-5-18'}
+        allowed = owners | {'S-1-3-4'}  # OWNER RIGHTS refers to the checked owner.
+        control, revision = w.WORD(), w.DWORD()
+        checked(api('advapi32', 'GetSecurityDescriptorControl', w.BOOL,
+                    c_void_p, c_void_p, c_void_p)(descriptor, byref(control), byref(revision)))
+        if not dacl or sid_text(owner) not in owners or not control.value & 0x1000:
+            raise ValueError('Git directory requires a private, protected DACL')
+        for i in range(c_ushort.from_address(dacl.value + 4).value):
+            ace = c_void_p()
+            checked(api('advapi32', 'GetAce', w.BOOL, c_void_p, w.DWORD,
+                        c_void_p)(dacl, i, byref(ace)))
+            kind = c_ubyte.from_address(ace.value).value
+            if kind not in (0, 1) or (kind == 0 and sid_text(ace.value + 8) not in allowed):
+                raise ValueError('Unexpected grant on private Git directory')
+    finally:
+        free(descriptor)
+
+
+class WindowsGitPolicy:
+    """Allow fixed Git operations against one repository and sealed config bytes."""
+    executable = Path(r'C:\ProgramData\HostsGuardianGovernancePilot\runtime\protected-orchestrator\git\git.exe')
+
+    def __init__(self, spec):
+        self.spec = spec
+        self.root = Path(spec['root'])
+        self.common = Path(spec['common'])
+        self.gitdir = Path(spec['gitdir'])
+        self.exe = Path(spec['git'])
+        if any(not path.is_absolute() for path in (self.root, self.common, self.gitdir, self.exe)):
+            raise ValueError('Absolute protected Git paths required')
+        if self.gitdir.parent != self.common / 'worktrees':
+            raise ValueError('Unexpected linked Git directory')
+        if self.exe != self.executable:
+            raise ValueError('Git executable must come from the reviewed protected Git installation')
+        self.libraries = self.spec['git_libraries']
+        if set(self.libraries) != {'libintl-8.dll', 'libiconv-2.dll', 'libpcre2-8-0.dll', 'zlib1.dll'}:
+            raise ValueError('Incomplete protected Git dependency set')
+
+    def check_config(self, name, raw):
+        if hashlib.sha256(raw).hexdigest() != self.spec[name]:
+            raise ValueError('Unreviewed Git configuration: ' + name)
+        # The reviewed bytes still have to fit a closed, inert configuration.
+        # Exclude includes, hooks, filters, executable extensions and submodules.
+        import re
+        section = ''
+        text = raw.decode('utf-8')
+        if any(ord(char) < 32 and char not in '\r\n\t' for char in text):
+            raise ValueError('Unsupported Git configuration control character')
+        for line in text.split('\n'):
+            line = line.removesuffix('\r')
+            if '\r' in line or line.endswith('\\'):
+                raise ValueError('Unsupported Git configuration line continuation')
+            line = line.strip()
+            if not line or line.startswith(('#', ';')):
+                continue
+            if re.fullmatch(r'\[(?:core|extensions|remote "origin"|diff|merge|(?:diff|merge)tool(?: "[a-zA-Z0-9._-]+")?|branch "[a-zA-Z0-9._/-]+")\]', line, re.I | re.ASCII):
+                section = line[1:-1].lower()
+                continue
+            match = re.fullmatch(r'([a-zA-Z-]+)\s*=\s*(.+)', line)
+            if not match:
+                raise ValueError('Unsupported Git configuration syntax')
+            key, value = match[1].lower(), match[2].strip()
+            if section == 'core':
+                allowed = (key == 'repositoryformatversion' and value == '0'
+                           or key in {'bare', 'filemode', 'logallrefupdates', 'symlinks',
+                                      'ignorecase', 'autocrlf'} and value in {'true', 'false'}
+                           and (key != 'bare' or value == 'false'))
+            elif section == 'extensions':
+                allowed = key == 'worktreeconfig' and value in {'true', 'false'} and name == 'config'
+            elif section == 'remote "origin"':
+                allowed = (key == 'url' and re.fullmatch(r'https://[^"\\\s]+', value)
+                           or key == 'fetch' and value == '+refs/heads/*:refs/remotes/origin/*')
+            elif section.startswith('branch '):
+                allowed = key in {'remote', 'merge', 'vscode-merge-base'} and re.fullmatch(r'[\w./-]+', value)
+            elif section in {'diff', 'merge'}:
+                allowed = key == 'tool' and re.fullmatch(r'[\w.-]+', value)
+            elif section.startswith(('difftool', 'mergetool')):
+                # These settings are inert for the allowed subcommands. Never
+                # allow a continuation to introduce another physical setting.
+                allowed = (key in {'prompt', 'keepbackup', 'trustexitcode'} and value in {'true', 'false'}
+                           or key == 'cmd' and not value.endswith('\\'))
+            else:
+                allowed = False
+            if not allowed:
+                raise ValueError('Executable or unsupported Git setting: ' + key)
+
+    @contextmanager
+    def __call__(self, argv, cwd):
+        args = tuple(argv)
+        if args[:2] != ('git', '--no-optional-locks'):
+            raise ValueError('Unexpected executable on protected Git path')
+        args = args[2:]
+        if args[:2] == ('-C', str(self.root)):
+            args = args[2:]
+        if cwd != self.root and cwd != self.exe.parent:
+            raise ValueError('Unbound Git worktree')
+        fixed = {'branch', 'rev-parse', 'remote', 'status', 'ls-files', 'worktree',
+                 'for-each-ref', 'check-ignore', 'hash-object', 'diff'}
+        if not args or args[0] not in fixed:
+            raise ValueError('Unsupported protected Git operation')
+        if (args[0] == 'branch' and args != ('branch', '--show-current')
+                or args[0] == 'remote' and args != ('remote', 'get-url', 'origin')
+                or args[0] == 'worktree' and args not in {
+                    ('worktree', 'list', '--porcelain'), ('worktree', 'list', '--porcelain', '-z')}):
+            raise ValueError('Unsupported protected Git arguments')
+        if args[0] == 'hash-object' and args != ('hash-object', '--no-filters', '--stdin'):
+            raise ValueError('Git object hashing requires raw bytes')
+        if args[0] == 'diff':
+            if args != ('diff', '--check'):
+                raise ValueError('Unsupported protected diff')
+            args += ('--no-ext-diff', '--no-textconv', '--ignore-submodules=all')
+        if args[0] == 'status':
+            args += ('--ignore-submodules=all',)
+        with ExitStack() as locks:
+            folders = {parent for path in (self.root, self.common, self.gitdir, self.exe)
+                       for parent in path.parents}
+            folders.update((self.root, self.common, self.gitdir))
+            for path in sorted(folders, key=lambda p: (len(p.parts), str(p))):
+                locks.enter_context(locked_windows_path(path, directory=True))
+            from .windows_operator import LEGACY_READERS, operator_owned
+            runtime = self.exe.parent.parent
+            operator_owned(runtime.parent.parent, readers=LEGACY_READERS)
+            operator_owned(runtime.parent, readers=LEGACY_READERS)
+            operator_owned(runtime)
+            operator_owned(self.exe.parent)
+            bound = {'config': self.common / 'config',
+                     'worktree_pointer': self.root / '.git',
+                     'gitdir_pointer': self.gitdir / 'gitdir',
+                     'commondir_pointer': self.gitdir / 'commondir',
+                     'git_sha256': self.exe}
+            if {path.name for path in self.exe.parent.iterdir()} != {self.exe.name, *self.libraries}:
+                raise ValueError('Unexpected objects in protected Git installation')
+            bound.update({name: self.exe.parent / name for name in self.libraries})
+            worktree_config = self.gitdir / 'config.worktree'
+            if self.spec['config_worktree'] is not None:
+                bound['config_worktree'] = worktree_config
+            for name, path in bound.items():
+                locks.enter_context(locked_windows_path(path))
+                if path.parent == self.exe.parent:
+                    operator_owned(path)
+                raw = path.read_bytes()
+                if name in {'config', 'config_worktree'}:
+                    self.check_config(name, raw)
+                elif hashlib.sha256(raw).hexdigest() != (self.libraries[name] if name in self.libraries else self.spec[name]):
+                    raise ValueError('Protected Git binding changed: ' + name)
+            gitdir = self.gitdir
+            if self.spec['config_worktree'] is None:
+                self.check_absent_config()
+                self.check_projectable_gitdir()
+                if sys.version_info < (3, 12, 4):
+                    raise ValueError('Private Windows Git directory requires Python 3.12.4 or later')
+                # Git loads config.worktree from GIT_DIR during setup. Give it
+                # a private GIT_DIR so the absence is stable throughout the probe.
+                temp = Path(gettempdir()).absolute()
+                for path in reversed((temp, *temp.parents)):
+                    if path not in folders:
+                        locks.enter_context(locked_windows_path(path, directory=True))
+                gitdir = Path(locks.enter_context(TemporaryDirectory(prefix='hg-git-', dir=temp)))
+                locks.enter_context(locked_windows_path(gitdir, directory=True))
+                assert_private_git_directory(gitdir)
+                if any(gitdir.iterdir()):
+                    raise ValueError('Private Git directory is not empty')
+                head = self.gitdir / 'HEAD'
+                locks.enter_context(locked_windows_path(head))
+                for name, raw in (('HEAD', head.read_bytes()),
+                                  ('commondir', (self.common.as_posix() + '\n').encode())):
+                    with (gitdir / name).open('xb') as stream:
+                        stream.write(raw)
+            system = os.environ['SYSTEMROOT']
+            env = {'SystemRoot': system, 'WINDIR': system,
+                   'PATH': str(self.exe.parent) + os.pathsep + str(Path(system) / 'System32'),
+                   'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': os.devnull,
+                   'GIT_ATTR_NOSYSTEM': '1', 'GIT_NO_REPLACE_OBJECTS': '1',
+                   'GIT_NO_LAZY_FETCH': '1', 'GIT_TERMINAL_PROMPT': '0',
+                   'GIT_OPTIONAL_LOCKS': '0', 'GIT_DIR': str(gitdir),
+                   'GIT_INDEX_FILE': str(self.gitdir / 'index'),
+                   'GIT_COMMON_DIR': str(self.common), 'GIT_WORK_TREE': str(self.root)}
+            checkpoint()
+            command = (str(self.exe), '--no-pager', '--no-optional-locks',
+                       '-c', 'safe.directory=' + self.root.as_posix(),
+                       '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=NUL',
+                       '-c', 'core.attributesFile=NUL', *args)
+            yield command, {'cwd': self.exe.parent, 'env': env}
+            if self.spec['config_worktree'] is None:
+                self.check_absent_config()
+                self.check_projectable_gitdir()
+
+    def check_absent_config(self):
+        try:
+            (self.gitdir / 'config.worktree').lstat()
+        except FileNotFoundError:
+            return
+        raise ValueError('Unexpected config.worktree')
+
+    def check_projectable_gitdir(self):
+        # Per-worktree refs and operation state cannot be silently omitted.
+        supported = {'HEAD', 'commondir', 'gitdir', 'index', 'logs', 'refs',
+                     'locked', 'hostsguardian-quarantine.json'}
+        if any(path.name not in supported for path in self.gitdir.iterdir()):
+            raise ValueError('Unsupported per-worktree Git state')
+        refs = self.gitdir / 'refs'
+        try:
+            info = refs.lstat()
+        except FileNotFoundError:
+            return
+        if getattr(info, 'st_file_attributes', 0) & 0x400 or any(refs.iterdir()):
+            raise ValueError('Unsupported per-worktree refs')
+
+    def restore_git_paths(self, argv, result, options):
+        """Expose actual linked-worktree paths to identity and recovery callers."""
+        projected = Path(options['env']['GIT_DIR'])
+        if projected == self.gitdir or argv[0] != 'rev-parse':
+            return result
+        if '--git-path' not in argv and not {'--git-dir', '--absolute-git-dir'}.intersection(argv):
+            return result
+        lines = []
+        for line in result.decode('utf-8').splitlines():
+            path = Path(line)
+            if path.is_relative_to(projected):
+                path = self.gitdir / path.relative_to(projected)
+                line = path.as_posix()
+            lines.append(line)
+        return ('\n'.join(lines) + '\n').encode('utf-8')
+
+
+@contextmanager
+def git_process_policy(policy):
+    token = protected_git.set(policy)
+    try:
+        yield
+    finally:
+        protected_git.reset(token)
+
+
+@contextmanager
+def git_process(argv, cwd):
+    policy = protected_git.get()
+    if policy is None:
+        yield argv, {'cwd': cwd}
+    else:
+        with policy(argv, Path(cwd)) as invocation:
+            yield invocation
+
 
 def run_process(argv, cwd, timeout, cancel, heartbeat=None):
+    with git_process(argv, cwd) as (command, options):
+        return _run_process(argv, cwd, command, options, timeout, cancel, heartbeat)
+
+
+def _run_process(argv, cwd, command, options, timeout, cancel, heartbeat):
     start = time.monotonic()
+    timeout = bounded_timeout(timeout)
     if cancel.is_set():
         return Result(Outcome.CANCELLED, None, reason='Cancelled before process dispatch')
     try:
-        process = subprocess.Popen(argv, cwd=cwd, stdout=subprocess.PIPE,
+        checkpoint()
+        process = subprocess.Popen(command, **options, stdout=subprocess.PIPE,
                                    stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace')
     except OSError as exc:
-        return Result(Outcome.FAILED, None, reason=str(exc), elapsed=time.monotonic()-start)
-    outcome = None
-    while True:
-        elapsed = time.monotonic()-start
-        if cancel.is_set():
-            outcome = Outcome.CANCELLED
-        elif elapsed >= timeout:
-            outcome = Outcome.TIMED_OUT
-        if outcome:
-            process.kill()
+        return Result(Outcome.FAILED, None, reason=str(exc), elapsed=time.monotonic()-start,
+                      failure_code='PROCESS_START_TRANSIENT' if exc.errno == errno.EAGAIN else '')
+    try:
+        outcome = None
+        while True:
+            elapsed = time.monotonic()-start
+            if cancel.is_set():
+                outcome = Outcome.CANCELLED
+            elif elapsed >= timeout or (active_budget.get() is not None and active_budget.get().remaining() <= 0):
+                outcome = Outcome.TIMED_OUT
+            if outcome:
+                process.kill()
+                try:
+                    budget = active_budget.get()
+                    stdout, stderr = process.communicate(timeout=max(0, min(2, budget.remaining())) if budget else 2)
+                except subprocess.TimeoutExpired:
+                    # A descendant may retain a pipe; do not wait without a bound.
+                    process.stdout.close()
+                    process.stderr.close()
+                    return Result(outcome, process.returncode, elapsed=time.monotonic()-start,
+                                  reason='Process stopped; descendant pipe/lifetime not proven', dispatched=True)
+                return Result(outcome, process.returncode, stdout, stderr, time.monotonic()-start,
+                              outcome.value, True)
             try:
-                stdout, stderr = process.communicate(timeout=2)
+                budget = active_budget.get()
+                wait = min(.25, max(0, timeout-elapsed))
+                if budget is not None:
+                    wait = max(0, min(wait, budget.remaining()))
+                stdout, stderr = process.communicate(timeout=wait)
+                result = Result(Outcome.SUCCESS if process.returncode == 0 else Outcome.FAILED,
+                                process.returncode, stdout, stderr, time.monotonic()-start,
+                                '' if process.returncode == 0 else 'Non-zero command exit', True)
+                receipts = process_receipts.get()
+                if receipts is not None:
+                    receipts.append((tuple(argv), str(Path(cwd).resolve()), id(result),
+                                     result.outcome, result.exit_code,
+                                     hashlib.sha256(stdout.encode('utf-8')).hexdigest(),
+                                     hashlib.sha256(stderr.encode('utf-8')).hexdigest()))
+                return result
             except subprocess.TimeoutExpired:
-                # A descendant may retain a pipe; do not wait without a bound.
-                process.stdout.close()
-                process.stderr.close()
-                return Result(outcome, process.returncode, elapsed=time.monotonic()-start,
-                              reason='Process stopped; descendant pipe/lifetime not proven', dispatched=True)
-            return Result(outcome, process.returncode, stdout, stderr, time.monotonic()-start,
-                          outcome.value, True)
-        try:
-            stdout, stderr = process.communicate(timeout=min(.25, max(.01, timeout-elapsed)))
-            return Result(Outcome.SUCCESS if process.returncode == 0 else Outcome.FAILED,
-                          process.returncode, stdout, stderr, time.monotonic()-start,
-                          '' if process.returncode == 0 else 'Non-zero command exit', True)
-        except subprocess.TimeoutExpired:
-            if heartbeat:
-                heartbeat(elapsed)
+                if heartbeat:
+                    heartbeat(elapsed)
+    finally:
+        # A deadline/evidence exception in a heartbeat must not orphan the child.
+        if process.poll() is None:
+            try:
+                process.kill()
+            except OSError:
+                pass
+            process.stdout.close()
+            process.stderr.close()
 
 
 def requires_approval(operation):

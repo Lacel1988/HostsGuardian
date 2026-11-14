@@ -10,23 +10,40 @@ from pathlib import Path
 import subprocess
 import threading
 import uuid
-from .development import DevelopmentWindowsWorker
+from .budget import bounded_timeout, checkpoint
+from .development import DevelopmentWindowsWorker, evidence_directory
 from .ledger import Ledger
 from .model import Task, TaskState, StateMachine, Operation
 from .recipe import ExecutionFailure, run_operation
 from .workers import Router
 
 
+def git_read(root, *argv, timeout=None, **kwargs):
+    """Read Git through the protected process policy when one is active."""
+    from .workers import git_process, protected_git
+    with git_process(('git', '--no-optional-locks', *argv), root) as (command, options):
+        result = subprocess.check_output(
+            command, **options, timeout=bounded_timeout(20) if timeout is None else timeout,
+            **kwargs)
+        policy = protected_git.get()
+        if policy is not None:
+            result = policy.restore_git_paths(argv, result, options)
+    checkpoint()
+    return result
+
+
 def snapshot(root):
     def git(*argv):
-        return subprocess.check_output(['git', '--no-optional-locks', *argv], cwd=root).decode('utf-8').strip()
-    paths = subprocess.check_output(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], cwd=root).decode('utf-8').split('\0')
+        return git_read(root, *argv).decode('utf-8').strip()
+    paths = git_read(root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard').decode('utf-8').split('\0')
     files = {}
     for name in sorted(set(paths) - {''}):
+        checkpoint()
         path = root / name
         if root not in path.resolve().parents:
             raise ValueError('Source path escapes owned tree')
         files[name] = hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+        checkpoint()
     return {'root': str(root.resolve()), 'branch': git('branch', '--show-current'),
             'head': git('rev-parse', 'HEAD'), 'origin': git('remote', 'get-url', 'origin'),
             'status': git('status', '--porcelain=v1', '--untracked-files=all'), 'files': files}
@@ -45,9 +62,7 @@ def main():
     expected = json.loads(args.snapshot.read_text(encoding='utf-8-sig'))
     if expected['branch'] in {'master', 'main', ''}:
         raise ValueError('An owned development branch is required')
-    if root == args.artifacts.resolve() or root in args.artifacts.resolve().parents:
-        raise ValueError('Evidence must be outside source')
-    run = args.artifacts / (args.ticket + '-' + uuid.uuid4().hex[:8])
+    run = evidence_directory(root, args.artifacts, args.ticket)
     run.mkdir(parents=True)
     def observe(event):
         print(f"{event['task_name']} {event['state'].value} {event['event']} {event['operation']}", flush=True)

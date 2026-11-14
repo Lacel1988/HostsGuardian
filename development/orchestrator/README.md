@@ -1,3 +1,39 @@
+# Development Orchestrator maintenance status
+
+Operator authorization dated 2026-11-10 designates this existing linked worktree
+as the maintenance workspace. Consolidation starts from bbc98b66bd0698c65a06ff99875073c9cc138ea4.
+The checkout HEAD remains 769556d2e9a183da272e4f3a114eafe37165498b.
+The working files are uncommitted maintenance changes. Managed deployment remains NO-GO.
+
+The current execution entry point is python -B -m orchestrator.managed.
+G1-G2-GOVERNANCE.md describes its source and operation binding.
+G3 requires an explicit budget. INDEPENDENT-REVIEWER.md defines mandatory live
+review and the separate G6 decision. Historical logical pilot acceptance has
+no authority over this workflow. logical_pilot.py is retained historical source.
+
+## Controlled source migration
+
+1. Preserve the old source, index, untracked inputs and original evidence.
+2. Obtain the Operator's exact destination and source selection.
+3. Compare the destination file hashes, branch, HEAD and dirty state with that selection.
+4. Prepare a new profile and inspect its source and exact operation identity.
+5. Obtain fresh authorization for the new identities and a finite G3 budget.
+6. Review protected code pins, executable pins, ACLs and runtime configuration.
+   Applying protected configuration requires separate Operator approval.
+7. Run authorized offline negative checks, then separately authorized live acceptance.
+   Preserve separate G6 human acceptance and externally retained evidence anchors.
+
+A missing original root prevents review-only continuation. Its evidence remains
+historical. A new authorized task must bind the destination explicitly.
+An existing path alone never proves source identity. The 22 old protected pins
+remain unresolved until protected configuration is separately approved.
+GOV-REC-01 implementation and acceptance remain incomplete.
+
+## Historical documentation
+
+The following material records the original same-commit recipe. It is retained
+for provenance and is not an alternative authorized managed dispatch path.
+
 # Development Orchestrator â€” Milestone 1
 
 A standard-library Python 3.10+ CLI for a deterministic, read-only, two-worker
@@ -136,3 +172,40 @@ Milestone 2 should add one narrowly reviewed development-ticket recipe for
 HG-001 (WPF Log newest-first): explicit disposable worktree, bounded allowed
 edit/build/test steps, diff/result evidence and a human review gate before merge.
 Do not apply that feature, merge, push or deploy as part of Milestone 1.
+
+
+## G1-G2 / GOV-REC-01 technical maintenance, 2026-11-12
+
+The managed CLI now validates that a candidate is an existing, uniquely registered
+linked worktree with the exact reviewed branch and HEAD. Its --inspect result
+includes registered worktree paths, the common Git directory and fresh profile,
+source and operation identities. authorization_transferred=false is explicit.
+This prepares a new binding without changing protected policy or granting authority.
+After Operator review, supply a newly issued authorization for these exact identities.
+A path replacement in an old authorization fails the existing identity checks.
+
+After successful authorization preflight, managed execution takes a nonblocking
+kernel lock in the common Git directory, retained until the entire managed CLI
+operation finishes, including G5. A second managed CLI execution in this repository
+returns ACTIVE_EXECUTION before dispatch. The file hostsguardian-managed.lock is
+retained, contains no approval or ledger, and its existence does not mean a process
+is running. Kernel lock ownership determines contention and is released on process
+exit. A failed acquisition grants no authority.
+
+This conservatively serializes all managed CLI operations sharing the repository,
+even across different linked worktrees. Registered inactive worktrees and historical
+archives are permitted. Duplicate registration is rejected. This is not a general
+OS process inventory, durable failed-run quarantine or protection against direct
+shell writers and direct Python worker callers. Trusted Git metadata remains part
+of the boundary. Protected-role permission to the common-directory lock is
+NOT_VERIFIED; failure to open it blocks dispatch and requires separately approved
+ACL/runtime work. No protected configuration was migrated.
+
+Targeted offline validation: 9 tests passed in 18.024 seconds. Cases cover an
+existing workspace, missing root, incorrect HEAD, duplicate registration,
+stale profile authorization, actual linked-worktree path migration with old
+authorization, contention from a separate Python process, normal CLI contention,
+and existing CLI/retired-entry regressions. Duplicate registration uses a mocked
+Git listing. Source fixtures are temporary. No live Reviewer or G6 decision ran.
+GOV-REC-01 has scoped workspace/exclusion implementation; full recovery acceptance
+remains NOT_EVALUATED and managed GO remains blocked.

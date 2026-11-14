@@ -1,0 +1,40 @@
+#Requires -Version 7.2
+param(
+ [Parameter(Mandatory=$true)][string]$Configuration,
+ [Parameter(Mandatory=$true)][string]$ExpectedConfigurationHash,
+ [switch]$OperatorApproved,
+ [Parameter(Mandatory=$true)][string]$RuntimeRoot,
+ [string[]]$RuntimeArguments=@("--snapshot-only")
+)
+$ErrorActionPreference='Stop'
+$operatorSid='@HG_WINDOWS_MACHINE_SID@-1001'
+if(-not $OperatorApproved){throw 'Explicit bounded Windows operator authorization required'}
+$canonicalRoot='C:\ProgramData\HostsGuardianGovernancePilot\runtime\protected-orchestrator'
+if($RuntimeRoot -ine $canonicalRoot){throw 'Protected runtime path required'}
+$RuntimeRoot=$canonicalRoot
+if($Configuration -ine 'C:\ProgramData\HostsGuardianGovernancePilot\policy\supervision.json'){throw 'Protected configuration path required'}
+$configBytes=[IO.File]::ReadAllBytes($Configuration)
+if([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($configBytes)) -ine $ExpectedConfigurationHash){throw 'Reviewed configuration changed'}
+$cfg=[Text.UTF8Encoding]::new($false,$true).GetString($configBytes).TrimStart([char]0xfeff) | ConvertFrom-Json
+if($cfg.schema -cne 'hg-codex-orchestrator-v1' -or $cfg.allow_development -ne $false -or $cfg.allow_recovery -ne $false){
+ throw 'BLOCK: Read-only Codex Orchestrator policy required during GOVERNANCE STOP'
+}
+$id=[Security.Principal.WindowsIdentity]::GetCurrent()
+if($id.User.Value -ne $operatorSid){throw 'Separate Operator Windows identity required'}
+$runtimeEntry=Join-Path $RuntimeRoot 'runtime-entry.py'
+if($cfg.python -ine 'C:\ProgramData\HostsGuardianGovernancePilot\runtime\protected-python\python.exe' -or
+   $cfg.bootstrap_python -ine $cfg.python -or
+   (Get-FileHash -LiteralPath $cfg.python).Hash -ine $cfg.python_sha256){throw 'Protected Python pin changed'}
+if($cfg.execution_manifest_sha256 -notmatch '^[0-9a-f]{64}$' -or
+   (Get-FileHash -LiteralPath (Join-Path $RuntimeRoot 'runtime-code.json')).Hash -ine $cfg.execution_manifest_sha256){throw 'Runtime manifest changed'}
+foreach($pin in $cfg.code_pins.PSObject.Properties){
+ if((Get-FileHash -LiteralPath $pin.Name -Algorithm SHA256).Hash.ToLowerInvariant() -ne $pin.Value){throw 'Reviewed canonical code changed'}
+}
+Push-Location -LiteralPath $RuntimeRoot
+try {
+ & $cfg.python -I -S -B $runtimeEntry $cfg.execution_manifest_sha256 $ExpectedConfigurationHash @RuntimeArguments
+ if($RuntimeArguments.Count -eq 1 -and $RuntimeArguments[0] -ceq '--snapshot-only'){
+  if($LASTEXITCODE -ne 0){throw "Protected source inspection exited with code $LASTEXITCODE"}
+  Write-Host 'Protected source inspection completed. GOVERNANCE STOP.'
+ }
+}finally{Pop-Location}
