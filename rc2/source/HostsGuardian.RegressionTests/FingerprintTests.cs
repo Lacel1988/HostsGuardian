@@ -7,6 +7,32 @@ internal static class FingerprintTests
  {
   void Check(bool value){if(!value)throw new Exception("Fingerprint invariant failed");}
   var now=DateTimeOffset.UtcNow;
+  test("P2 synthetic SmartBox needs class evidence; generic media is insufficient",()=>{
+   var evidence=new[]{new FingerprintEvidence("192.0.2.230","Hostname","Hostname","SmartBox",now),
+    new("192.0.2.230","mDNS","Service","_androidtvremote2._tcp.local",now),
+    new("192.0.2.230","SSDP","DeviceRole","urn:schemas-upnp-org:device:MediaRenderer:1",now)};
+   var classification=DeviceClassifier.Classify(evidence,now);
+   Check(classification.DeviceType=="Unknown" && classification.Evidence.Length==3);
+   var settop=DeviceClassifier.Classify([evidence[2],new("192.0.2.230","SSDP","Advertised friendlyName","fixture-settop",now)],now);
+   Check(settop.DeviceType=="Streaming" && settop.Confidence=="Medium");
+  });
+  test("P2 correction and reset preserve observation fingerprint identity and policy",()=>{
+   var evidence=new NetworkIdentityEvidence("192.0.2.230","02:00:00:00:BB:01","fixture-tv","Synthetic neighbour",now);
+   var store=new LanObservationStore(_=>[]);var observation=store.Observe([evidence],now).Single();
+   Check(observation.Classification!.DeviceType=="TV");
+   var id=Guid.NewGuid();var registration=new DeviceRegistration(id,"User media box",evidence.Mac,"fixture","User") {Metadata=new("User media box","Owner","","Room")};
+   var policy=FullDnsPolicy.Empty with {SchemaVersion=4,Devices=[registration],Overrides=[new(id,"fixture.invalid",DeviceDomainRuleState.Block)]};
+   var corrected=DeviceIdentityProjection.ConfirmType(registration,"Streaming");
+   var manualPolicy=policy with {Devices=[corrected]};
+   var projected=DeviceIdentityProjection.Apply([observation],manualPolicy,now).Single();
+   Check(projected.Identity!.DeviceId==id && projected.Identity.DeviceType=="Streaming" &&
+    projected.Classification==observation.Classification && projected.Evidence==observation.Evidence &&
+    corrected with {Metadata=registration.Metadata}==registration && manualPolicy.Overrides==policy.Overrides);
+   var newer=store.Observe([evidence with {ObservedAtUtc=now.AddSeconds(1)}],now.AddSeconds(1)).Single();
+   Check(DeviceTypes.Present(corrected.Metadata!.Type,newer.Classification,[],now.AddSeconds(1)).Type.Id=="Streaming");
+   var reset=DeviceIdentityProjection.ConfirmType(corrected,"");
+   Check(reset.Metadata!.Type=="" && DeviceTypes.Present(reset.Metadata.Type,newer.Classification,[],now.AddSeconds(1)).Type.Id=="TV" && reset==registration);
+  });
   test("inventory expiry is independent from registry and returning evidence is safe",()=>{
    var id=Guid.NewGuid();var registration=new DeviceRegistration(id,"Fixture console","02:DE:AD:BE:EF:01","fixture","Explicit fixture"){Metadata=new("Named console","Owner","Console","Room")};
    var policy=FullDnsPolicy.Empty with{SchemaVersion=3,Devices=[registration],Program=PolicyProgram.Empty};

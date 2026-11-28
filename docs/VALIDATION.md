@@ -1,5 +1,25 @@
 # Validation — V3 workspace migration and historical records
 
+## P2 — 2026-11-28, newly executed isolated checks
+
+See the [P2 report](P2-DEVICE-CLASSIFICATION-REPORT.md) for findings, exact boundaries, intermediate failures and changed components.
+
+| Check | Result |
+| --- | --- |
+| Full Release solution rebuild | PASS; 0 errors, 6 CA1416 + 1 CS4014 inherited warnings |
+| Fingerprint/discovery targeted suite | 61 groups PASS |
+| Full Core/Engine regression | 377 groups PASS |
+| Binding automation | 63 groups PASS |
+| Pinned loopback HTTPS/RBAC | 117 checks PASS |
+| WPF binding / fingerprint projection | 21 / 35 checks PASS |
+| Actual WPF against isolated HTTPS | 99 checks PASS |
+| Separate Engine fixture process and new WPF process | PASS; category readback, retained disabled domain, unchanged policy-file hash |
+| Synthetic schema 3→4 / rollback copy | 7 checks PASS; 30 equivalent decisions |
+
+The existing commands below apply. P2 additionally ran `--fingerprint-tests`, WPF `--verify-fingerprinting` / `--verify-binding-identity`, and the existing `--resume-wpf-fixture` plus `--verify-block-list-restart` modes with a category assertion. Start a new WPF fixture and its client together: name registration intentionally rejects neighbour evidence older than 30 seconds. Never relax that product boundary for a test. The two new Core groups, 17 HTTPS checks, six WPF projection checks and three integrated WPF checks are included in these overlapping totals.
+
+Raw logs, generated credentials, process receipts and screenshots remain private outside Git. Baseline reset rejection was reproduced before the fix. Earlier WPF attempts failed due to aged fixture evidence and new-test modal timing; a later run also failed an existing keyboard-focus check. The final build passed all 99 checks and process restart when run without another WPF test process; the transient focus failure cause remains unverified. No expectations or product timeouts were weakened. No production or native Linux test was performed.
+
 ## P1/C — 2026-11-28, newly executed
 
 The independent canonical checkout started at commit `04aa35a0e8a5ded5216475b0652253b4e15e6685`, tree `da81bd3f1a5abc8947cba451ab96499153fdb97d`. A GitHub clone and full Git fsck passed before and after promotion. Its own Git directory has no alternates or common-directory dependency on the old worktrees.

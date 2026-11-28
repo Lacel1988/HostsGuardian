@@ -33,7 +33,14 @@ public sealed partial class PrototypeWindow
             throw new InvalidOperationException("Disabled entry unavailable after process restart: " +
                 Descendants(Surface).OfType<TextBlock>().FirstOrDefault(t =>
                     AutomationProperties.GetAutomationId(t) == "BlockListFeedback")?.Text);
-        Directory.CreateDirectory(output); File.WriteAllText(Path.Combine(output, "wpf-process-restart.json"), JsonSerializer.Serialize(new { pass = true, source = "New WPF process; same isolated HTTPS Engine", disabledEntryRetained = true }));
+        var categoryPolicy=await userSession!.Call("/v2/policy");
+        var categoryDevice=DesignPrototype.Engine.Json.A(DesignPrototype.Engine.Json.P(categoryPolicy,"policy"),"devices")
+            .Single(d=>DesignPrototype.Engine.Json.S(DesignPrototype.Engine.Json.P(d,"metadata"),"type")=="Laptop");
+        await EnginePolling!.PollOnceAsync();
+        var categoryRow=EngineData.Devices.Single(r=>r.Key=="registry:"+DesignPrototype.Engine.Json.S(categoryDevice,"deviceId"));
+        if(categoryRow["CategoryId"]!="Laptop" || categoryRow.Raw("ConfirmedType")!="Laptop")
+            throw new InvalidOperationException("Manual category unavailable after process restart");
+        Directory.CreateDirectory(output); File.WriteAllText(Path.Combine(output, "wpf-process-restart.json"), JsonSerializer.Serialize(new { pass = true, source = "New WPF process; authenticated isolated HTTPS Engine readback", disabledEntryRetained = true, manualCategoryRetained = true }));
     }
     internal async Task RunBlockListUiChecks(string output, Action<string, bool> check)
     {

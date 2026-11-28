@@ -130,6 +130,7 @@ var identityProof=policy.ReadFullPolicy();var identityMember=identityProof.Polic
 Check("Identity readback preserves DeviceId and inactive previous MAC",identityMember.Mac=="02:00:00:00:AA:02" && identityMember.AcceptedNetworkIdentities?.Single().Mac=="02:00:00:00:AA:01");
 var strippedIdentity=identityProof.Policy with{Devices=identityProof.Policy.Devices.Select(d=>d.DeviceId==identityId?d with{AcceptedNetworkIdentities=null}:d).ToImmutableArray()};
 Check("Legacy client history removal rejected through HTTPS",await Status("/v2/policy/replace","POST",adminLogin.SessionToken,IdentityBody(identityProof,strippedIdentity))==409);
+await CategoryChecks.Run(policy,identityId,adminLogin.SessionToken,operatorLogin.SessionToken,observerLogin.SessionToken,Send,Check,config.PolicyFilePath);
 users.Update(admin, op.Id, op.Version, UserRole.Operator, true, [device2], registered);
 Check("Assignment change revokes old session", await Status("/v2/policy", "GET", operatorLogin.SessionToken) == 401);
 using (var discoveryResponse = await Send("/v2/discovery", "GET", adminLogin.SessionToken))

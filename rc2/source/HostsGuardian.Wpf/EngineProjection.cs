@@ -84,6 +84,17 @@ public sealed partial class EngineProjection
             values["Binding"]=BindingPresentation(key,values.GetValueOrDefault("Id"),DateTimeOffset.UtcNow);
         }
         if(Fresh("/v2/policy"))foreach(var removed in Devices.Where(r=>r.Key.StartsWith("registry:",StringComparison.Ordinal)&&!all.ContainsKey(r.Key)).ToArray())Devices.Remove(removed);
+        // A fresh Engine association can move the same observation into a registry row.
+        // Remove only that superseded presentation key, never correlate by name/IP/MAC here.
+        // Distinct absent observations keep the ordinary ten-minute retention lifecycle.
+        if(Fresh("/v2/discovery"))
+        {
+            var promoted=Json.A(Value("/v2/discovery"))
+                .GroupBy(d=>Json.S(d,"observationDeviceId"))
+                .Where(g=>g.Key is not null && g.Count()==1 && Json.S(Json.P(g.First(),"identity"),"deviceId") is not null)
+                .Select(g=>"observation:"+g.Key).ToHashSet(StringComparer.Ordinal);
+            foreach(var old in Devices.Where(r=>promoted.Contains(r.Key)&&!all.ContainsKey(r.Key)).ToArray())Devices.Remove(old);
+        }
         Merge(Devices,all,512,DateTimeOffset.UtcNow);
     }
     void ProjectEvents()

@@ -10,6 +10,10 @@ P1/D and P2 require separate authorization and their detailed approved scope. Th
 
 The Development Orchestrator stays DETACHED / INACTIVE through P0–P7. P7 assesses legacy compatibility, P8 redesigns the Orchestrator, and P9 performs controlled reintegration. Existing GOV, RBAC, DeviceId, policy and privacy requirements remain in force.
 
+## P2 implementation record
+
+The separately authorized P2 implementation and isolated validation are recorded in the [P2 device classification report](P2-DEVICE-CLASSIFICATION-REPORT.md). It adds automatic-mode reset and clearer category evidence presentation using existing contracts; it does not introduce new classification scoring or alter DeviceId/policy authority. Historical live SmartBox/Lenovo validation remains open. P3 and later phases were not started and require their own scope and operational authorization.
+
 ## Product acceptance still required
 
 Retain the November 17 bounded live device-policy evidence without generalizing it to all clients. Separately validate live scheduled device rules, device-name persistence after production restart, production Operator/Observer sessions and broader intended-environment acceptance. These tasks need their own production authorization.

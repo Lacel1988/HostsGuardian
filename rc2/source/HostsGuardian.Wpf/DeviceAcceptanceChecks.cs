@@ -37,6 +37,26 @@ public sealed partial class PrototypeWindow
         var newDevice=newPolicy["devices"]!.AsArray().Single(d=>d!["deviceId"]!.GetValue<string>()==id)!;
         if(oldDevice["metadata"] is null)newDevice.AsObject().Remove("metadata");else newDevice["metadata"]=oldDevice["metadata"]!.DeepClone();
         check("Category confirmation leaves rules, other devices and bindings unchanged",JsonNode.DeepEquals(oldPolicy,newPolicy)&&bindingBefore!.Value.GetRawText()==bindingAfter!.Value.GetRawText());
+        ShowDeviceDetails(EngineData.Devices.Single(r=>r.Key==key));
+        UpdateLayout();await Task.Delay(100);
+        Find("EditDeviceCategory").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        UpdateLayout();await Task.Delay(100);
+        var resetChoice=Descendants(Surface).OfType<ComboBox>().Single(c=>AutomationProperties.GetAutomationId(c)=="DeviceCategoryChoice");
+        check("Category editor opens with saved manual selection",Equals(resetChoice.SelectedValue,"Laptop"));
+        resetChoice.SelectedValue="";
+        Find("SaveDeviceCategory").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        until=DateTime.UtcNow.AddSeconds(12);
+        while(categorySaveBusy&&DateTime.UtcNow<until)await Task.Delay(50);
+        var resetProof=await userSession.Call("/v2/policy");
+        check("Actual WPF automatic option clears persisted manual category",
+            !categorySaveBusy && Json.A(Json.P(resetProof,"policy"),"devices").Single(d=>Json.S(d,"deviceId")==id)
+                .GetProperty("metadata").GetProperty("type").GetString()=="" &&
+            string.IsNullOrEmpty(EngineData.Devices.Single(r=>r.Key==key).Raw("ConfirmedType")));
+        await SaveDeviceCategory(key,"Laptop");
+        await EnginePolling!.PollOnceAsync();
+        check("Manual category survives another poll with separate automatic suggestion",
+            EngineData.Devices.Single(r=>r.Key==key)["CategoryId"]=="Laptop" &&
+            EngineData.Devices.Single(r=>r.Key==key).Raw("AutomaticCategoryId") is not null);
         try {await SaveDeviceCategory("observation:"+Guid.NewGuid(),"Laptop");check("Provisional category save denied",false);}catch(InvalidOperationException){check("Provisional category save denied",true);}
         foreach(var english in new[]{false,true})foreach(var light in new[]{false,true})
         {
@@ -84,8 +104,8 @@ public sealed partial class PrototypeWindow
                 var basicText=string.Join("\n",Descendants(basic).OfType<TextBlock>().Select(t=>t.Text));
                 var initiallyHidden=!advanced.IsExpanded&&!Descendants(basic).OfType<TextBox>().Any()&&!basicText.Contains("legacy-v1")&&!basicText.Contains("/v2/");
                 var expected=confirmed!=""?Loc.Pick("Megerősített","Confirmed"):state=="STALE"?Loc.Pick("Elavult","Stale"):row["Recognition"];
-                var recognitionShown=type!="Unknown" || state=="CONFLICT"
-                    ? basicText.Contains(expected) : !basicText.Split('\n').Contains(expected);
+                // P2 explicitly displays Unknown as well as user-confirmed categories.
+                var recognitionShown=basicText.Contains(expected) && basicText.Contains(row["Category"]);
                 var primaryOnly=scenario!="long-ipv6" || basicText.Contains("2001:db8::1")&&!basicText.Contains("2001:db8::8");
                 if(scenario=="unknown")CaptureDetails("details-"+(english?"en":"hu")+"-"+(light?"light":"dark")+"-basic.png");
                 advanced.IsExpanded=true;UpdateLayout();await Task.Delay(25);

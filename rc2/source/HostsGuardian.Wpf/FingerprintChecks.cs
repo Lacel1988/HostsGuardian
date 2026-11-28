@@ -52,9 +52,9 @@ internal static class FingerprintChecks
         var associated=observation with { Identity=new(id,"Fixture printer","","Registered","USER-CONFIRMED","fixture") };
         projection.Apply(Snapshot(3,[associated],"Unknown",true));
         var registeredRow=projection.Devices.Single(r=>r.Key=="registry:"+id);
-        Check("Explicit confirmed Unknown overrides Printer inference",registeredRow.Raw("CategoryId")=="Unknown"&&registeredRow.Raw("CategorySource")=="Confirmed");
+        Check("Explicit confirmed Unknown overrides Printer inference",registeredRow.Raw("CategoryId")=="Unknown"&&registeredRow.Raw("CategorySource")=="Confirmed"&&registeredRow.Raw("RecognitionDisplay")=="Confirmed");
         projection.Apply(Snapshot(4,[associated],"Console",true));
-        Check("User correction selects shared Console icon without mutating inference",registeredRow.Raw("CategoryId")=="Console"&&classified.DeviceType=="Printer");
+        Check("User correction selects shared Console icon without mutating inference",registeredRow.Raw("CategoryId")=="Console"&&registeredRow.Raw("AutomaticCategoryId")=="Printer"&&classified.DeviceType=="Printer");
         var conflictBinding=new { generation=1,observations=new[] { new { address="192.0.2.10",networkScope=(string?)null,deviceId=id,provenance="fixture",observedAtUtc=now.AddMinutes(1),expiresAtUtc=now.AddMinutes(2),validated=true,macEvidence="02:DE:AD:BE:EF:10",@interface="fixture" } } };
         projection.Apply(Snapshot(5,[associated],"Console",true,conflictBinding));
         Check("Future or excessive TTL binding is not presented as fresh",!registeredRow["Binding"].StartsWith("Fresh Engine binding"));
@@ -139,6 +139,33 @@ internal static class FingerprintChecks
         var aliased = projection.Devices.Single(r=>r.Key=="registry:"+id);
         Check("A registered name takes priority and the network hostname stays available",
             aliased["Name"]=="Fixture printer" && aliased["ObservedHostname"]=="fixture.local");
+        var resetRead=JsonSerializer.SerializeToElement(new {revision=8,instanceId="fixture",policy=edit.GetProperty("policy")},options);
+        var reset=DeviceCategoryChange.Prepare(resetRead,id,"");
+        Check("Automatic category reset clears only user type and preserves CAS",
+            reset.GetProperty("policy").GetProperty("devices")[0].GetProperty("metadata").GetProperty("type").GetString()=="" &&
+            reset.GetProperty("expectedRevision").GetInt64()==8);
+        var lifecycle=new EngineProjection();
+        lifecycle.Apply(Snapshot(1,[observation]));
+        lifecycle.Apply(Snapshot(2,[associated],"Streaming",true));
+        Check("Same observation promoted to registration has one presentation row",
+            lifecycle.Devices.Count==1 && lifecycle.Devices.Single().Key=="registry:"+id &&
+            lifecycle.Devices.Single()["ObservationId"]==observationId.ToString());
+        lifecycle.Apply(Snapshot(3,[associated],registered:true));
+        Check("Automatic reset reveals preserved inference after refresh",
+            lifecycle.Devices.Single()["CategoryId"]=="Printer" && lifecycle.Devices.Single()["CategorySource"]=="Suggested");
+        var distinct=observation with {ObservationDeviceId=Guid.NewGuid()};
+        lifecycle.Apply(Snapshot(4,[associated,distinct],registered:true));
+        var retainedRow=lifecycle.Devices.Single(r=>r.Key=="observation:"+distinct.ObservationDeviceId);
+        lifecycle.Apply(Snapshot(5,[associated],registered:true));
+        Check("Distinct missing observation remains retained despite matching address",
+            lifecycle.Devices.Count==2 && !retainedRow.Present && retainedRow["Presence"].Contains("retained"));
+        retainedRow.LastReceived=DateTimeOffset.UtcNow.AddMinutes(-9);
+        lifecycle.Apply(Snapshot(6,[associated],registered:true));
+        Check("Absent observation retained within ten minutes",lifecycle.Devices.Contains(retainedRow));
+        retainedRow.LastReceived=DateTimeOffset.UtcNow.AddMinutes(-11);
+        lifecycle.Apply(Snapshot(7,[associated],registered:true));
+        Check("Absent observation expires after ten minutes without losing registration",
+            lifecycle.Devices.Count==1 && lifecycle.Devices.Single().Key=="registry:"+id);
         // No main window, connection configuration, credential read, or network call.
     }
 }

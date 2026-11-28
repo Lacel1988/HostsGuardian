@@ -15,6 +15,12 @@ The checkpoint contains 672 tracked files and preserves the 97 reviewed developm
 
 The separately documented deployed release is `HG-2.3.1-v3-sync-e0708a1a-b88ad05aff18`, informational version `2.3.1-hybrid-v3-sync+e0708a1a.b88ad05aff18`, policy schema 4. Its original SDK was .NET 9.0.301. The release record, source manifest, packages, switch/build scripts and test evidence remain preserved privately.
 
+## P2 — isolated device category acceptance, 2026-11-28
+
+[The P2 report](P2-DEVICE-CLASSIFICATION-REPORT.md) records automatic-mode reset through the existing Admin category editor, separate automatic/user presentation and removal of a superseded row for the same observation ID. Identity, binding, RBAC and policy contracts remain unchanged. Fresh isolated evidence: 377 full regression groups, 63 binding groups, 117 HTTPS/RBAC checks, 21/35 WPF binding/fingerprinting checks, 99 actual WPF checks, separate Engine/WPF process restart, and 7 migration checks / 30 equivalent decisions. Full Release rebuild: 0 errors, 7 inherited warnings. Counts overlap.
+
+The historical live SmartBox and duplicate Lenovo cases remain unverified as specific incidents. No production deployment or P3 execution occurred. Final commit/remote publication evidence accompanies the handoff; this section is functional validation evidence.
+
 ## Capabilities and acceptance boundaries
 
 | Area | Current implementation/evidence | Remaining boundary |

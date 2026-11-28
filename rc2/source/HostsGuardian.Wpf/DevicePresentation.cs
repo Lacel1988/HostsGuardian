@@ -43,6 +43,11 @@ public sealed partial class EngineProjection
         fields["HostnameHistorical"] = historical ? "true" : null;
         fields["Name"] = fields.GetValueOrDefault("RegisteredName") ?? fields["ObservedHostname"] ??
             Loc.Pick("Ismeretlen eszköz", "Unknown device");
+        var automatic = DeviceTypes.Present("", observation?.Classification, [], now, observation?.LastReliableClassification);
+        fields["AutomaticCategoryId"] = automatic.Type.Id;
+        fields["AutomaticCategory"] = DeviceIconPresentation.Label(automatic.Type) +
+            (automatic.EvidenceState=="STALE" ? Loc.Pick(" · elavult"," · stale") :
+             automatic.EvidenceState=="CONFLICT" ? Loc.Pick(" · ellentmondó bizonyíték"," · conflicting evidence") : "");
         var assessment = DeviceTypes.Present(fields.GetValueOrDefault("ConfirmedType"), observation?.Classification, [], now, observation?.LastReliableClassification);
         fields["CategoryId"] = assessment.Type.Id;
         fields["IconPath"] = assessment.Type.IconPath;
@@ -55,7 +60,7 @@ public sealed partial class EngineProjection
             assessment.EvidenceState=="STALE" ? Loc.Pick("Elavult megfigyelés","Stale observation") : fields["CategorySource"];
         fields["RecognitionDisplay"] = historical && fields.GetValueOrDefault("RegisteredName") is null
             ? Loc.Pick("Korábban megfigyelt név", "Previously observed name") :
-            assessment.Type.Id != "Unknown" || assessment.EvidenceState is "CONFLICT" or "STALE"
+            assessment.Source == "USER-CONFIRMED" || assessment.Type.Id != "Unknown" || assessment.EvidenceState is "CONFLICT" or "STALE"
             ? fields["Recognition"]
             : observedName.Length > 0 ? Loc.Pick("Megfigyelt név", "Observed hostname") : "";
         fields["CategoryEvidence"] = assessment.Provenance + "\n" + assessment.Confidence + " · " + assessment.EvidenceState +

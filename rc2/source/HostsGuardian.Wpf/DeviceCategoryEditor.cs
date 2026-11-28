@@ -13,7 +13,7 @@ public static class DeviceCategoryChange
     // This constructs only a metadata edit; no registration, address or rule creation.
     public static JsonElement Prepare(JsonElement read, Guid id, string type)
     {
-        if(id==Guid.Empty || DeviceTypes.Find(type) is null || Json.N(read,"revision") is not >=0 || Json.S(read,"instanceId") is null)
+        if(id==Guid.Empty || (type!="" && DeviceTypes.Find(type) is null) || Json.N(read,"revision") is not >=0 || Json.S(read,"instanceId") is null)
             throw new InvalidOperationException("Fresh registered record required");
         var root=JsonNode.Parse(read.GetRawText())!.AsObject();
         var policy=root["policy"]?.AsObject() ?? throw new InvalidOperationException("Missing policy readback");
@@ -59,13 +59,10 @@ public sealed partial class PrototypeWindow
             Stretch=System.Windows.Media.Stretch.Uniform,StrokeThickness=1.6,Margin=new System.Windows.Thickness(0,0,10,0) };
         icon.SetResourceReference(System.Windows.Shapes.Path.StrokeProperty,"CF2F6FC");
         var identity=new StackPanel { Orientation=Orientation.Horizontal,Margin=new System.Windows.Thickness(0,0,0,10) };
-        if (type.Id != "Unknown")
-        {
-            identity.Children.Add(icon);
-            identity.Children.Add(Ui.Stack(Ui.Text(row["Category"],17,bold:true),Ui.Text(recognition ?? "",14)));
-        }
-        else if (stale || row.Raw("CategoryState") == "CONFLICT")
-            identity.Children.Add(Ui.Text(recognition ?? "",14));
+        if (type.Id != "Unknown") identity.Children.Add(icon);
+        var categoryText=Ui.Stack(Ui.Text(row["Category"],17,bold:true));
+        if(!string.IsNullOrEmpty(recognition) && recognition!=row["Category"]) categoryText.Children.Add(Ui.Text(recognition,14));
+        identity.Children.Add(categoryText);
         var networkState=stale?Loc.Pick("Elavult megfigyelés; friss jelenlét nem igazolt.","Stale observation; current presence is unverified."):
             hasObservation?Loc.Pick("Megfigyelési adat elérhető; az online állapot nem igazolt.","Observation data is available; online status is unverified."):
             Loc.Pick("Nincs aktuális megfigyelési adat.","No current observation data.");
@@ -79,7 +76,9 @@ public sealed partial class PrototypeWindow
                 ? Loc.Pick("Router DNS-válasza", "Router DNS reply") : Loc.Pick("Megfigyelt név", "Observed hostname");
             basic.Children.Add(Ui.Prose(observedName == name.Text ? label : label + " · " + observedName, muted:true));
         }
-        if (identity.Children.Count > 0) basic.Children.Add(identity);
+        basic.Children.Add(identity);
+        if (confirmed && row.Raw("AutomaticCategory") is {} automatic)
+            basic.Children.Add(Ui.Prose(Loc.Pick("Automatikus javaslat: ","Automatic suggestion: ")+automatic,muted:true));
         if (primary is not null)
             basic.Children.Add(Ui.Text((primary.AddressFamily==System.Net.Sockets.AddressFamily.InterNetworkV6?"IPv6: ":"IPv4: ")+primary));
         var seen=DeviceIconPresentation.Seen(row.Raw("Seen"));
@@ -130,8 +129,10 @@ public sealed partial class PrototypeWindow
             Modal(Loc.Pick("Kategória megerősítése","Confirm category"),Ui.Text(Loc.Pick("Az Engine régi adatformátuma nem tárol kategóriát. Automatikus migráció nem történik.","The Engine's legacy data format cannot store categories. No automatic migration is performed.")));
             return;
         }
-        var choices=DeviceTypes.All.Select(t=>new KeyValuePair<string,string>(t.Id,DeviceIconPresentation.Label(t))).ToArray();
-        var selector=new ComboBox { ItemsSource=choices,DisplayMemberPath="Value",SelectedValuePath="Key",SelectedValue=row.Raw("CategoryId")??"Unknown",MinWidth=200 };
+        var choices=new[] { new KeyValuePair<string,string>("",Loc.Pick("Automatikus kategorizálás","Automatic classification")) }
+            .Concat(DeviceTypes.All.Select(t=>new KeyValuePair<string,string>(t.Id,DeviceIconPresentation.Label(t)))).ToArray();
+        var selected=DeviceTypes.Find(row.Raw("ConfirmedType"))?.Id ?? "";
+        var selector=new ComboBox { ItemsSource=choices,DisplayMemberPath="Value",SelectedValuePath="Key",SelectedValue=selected,MinWidth=200 };
         System.Windows.Automation.AutomationProperties.SetAutomationId(selector,"DeviceCategoryChoice");
         var feedback=Ui.Text("",13,"#FFD58A");
         var save=Ui.Button(Loc.Pick("Kategória mentése","Save category"),async()=>
@@ -159,7 +160,7 @@ public sealed partial class PrototypeWindow
         if(Json.B(result,"ok")!=true)throw new InvalidOperationException("Save not acknowledged");
         var proof=await session.Call("/v2/policy");
         var records=Json.A(Json.P(proof,"policy"),"devices").Where(d=>Guid.TryParse(Json.S(d,"deviceId"),out var value)&&value==id).ToArray();
-        if(Json.S(proof,"instanceId")!=Json.S(read,"instanceId") || records.Length!=1 || Json.S(Json.P(records[0],"metadata"),"type")!=DeviceTypes.Find(type)?.Id)
+        if(Json.S(proof,"instanceId")!=Json.S(read,"instanceId") || records.Length!=1 || (Json.P(Json.P(records[0],"metadata"),"type") is not {ValueKind:JsonValueKind.String} savedType || savedType.GetString()!=(type==""?"":DeviceTypes.Find(type)?.Id)))
             throw new InvalidOperationException("Save readback not confirmed");
         if(EnginePolling is not null)await EnginePolling.PollOnceAsync();
     }

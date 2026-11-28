@@ -1,5 +1,11 @@
 # Known Limitations
 
+## P2 category evidence boundary
+
+The [P2 report](P2-DEVICE-CLASSIFICATION-REPORT.md) verifies manual category persistence/reset and evidence separation in isolated tests, including an Engine/WPF process restart. It does not establish the cause or live repair of the historical SmartBox incident. Generic media capabilities still cannot distinguish TV from streaming box. Automatic classification remains observation/session evidence; user category is persistent metadata.
+
+A superseded WPF row for the same observation ID is removed after fresh Engine association. Distinct missing observations retain their ten-minute lifecycle even if names or addresses match. Without the old observation IDs/timestamps, the historical double Lenovo row cannot be classified as this bug or expected retention. Neither implies validated binding.
+
 ## Production acceptance
 
 Historical RC.2 records retain their COMMITTED / PARTIAL GO scope. The November 17 V3 release record additionally demonstrates one device-scoped UDP/TCP block/unblock case with a control query. It does not establish universal client coverage. Production Operator/Observer sessions, live scheduled device rules and device-name persistence after production restart remain separate acceptance work. Current production state was not reverified during P1/C; isolated passes do not substitute for live acceptance.
