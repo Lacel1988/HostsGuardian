@@ -24,6 +24,7 @@ public sealed partial class ApiServer : IAsyncDisposable
     private readonly IEngineRuntimeStatus _runtimeStatus;
     private readonly EngineSettings _settings;
     private readonly EngineConfig? _legacyConfig;
+    internal NetworkInfrastructureDiscovery Infrastructure { get; init; } = new();
     private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
     private WebApplication? _application;
     private X509Certificate2? _certificate;
@@ -253,7 +254,16 @@ public sealed partial class ApiServer : IAsyncDisposable
             if (!document.RootElement.TryGetProperty("expectedRevision", out _)) throw new ArgumentException();
             var request = document.RootElement.Deserialize<FullPolicyReplace>(PolicyPersistence.JsonOptions) ?? throw new ArgumentException();
             if (string.IsNullOrWhiteSpace(request.ExpectedInstanceId)) throw new ArgumentException();
-            await WritePolicyResultAsync(context, _policy.ReplaceFull(request), false);
+            if (HostsGuardian.Core.Services.IdentityReconciliation.HasIdentityChange(_policy.ReadFullPolicy().Policy, request.Policy))
+            {
+                // A MAC replacement must not silently discard fields owned by a newer policy client.
+                request = document.RootElement.Deserialize<FullPolicyReplace>(new JsonSerializerOptions(PolicyPersistence.JsonOptions)
+                { UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow }) ?? throw new ArgumentException();
+            }
+            var result = context.Items.TryGetValue(PrincipalKey, out var principal) && principal is AuthenticatedUser admin && _users is not null
+                ? _users.WithCurrent(admin, current => _policy.ReplaceFull(request, current.Role == UserRole.Admin))
+                : _policy.ReplaceFull(request);
+            await WritePolicyResultAsync(context, result, false);
             return;
         }
         if (context.Request.Method == "POST" && path == "/v2/bindings/replace")
@@ -272,6 +282,7 @@ public sealed partial class ApiServer : IAsyncDisposable
             var networkRefresh=HostsGuardian.Core.Services.LanDiscoveryRefresh.RefreshAsync(context.RequestAborted);
             await Task.WhenAll(networkRefresh,HostsGuardian.Core.Services.FingerprintDiscovery.RefreshAsync(context.RequestAborted));
             var observations=await networkRefresh;
+            if (_users is not null) await Infrastructure.RefreshAsync(observations, context.RequestAborted);
             HostsGuardian.Core.Services.LanObservationStore.Shared.Observe(observations,DateTimeOffset.UtcNow);
             await context.Response.WriteAsJsonAsync(observations);
             return;
@@ -304,9 +315,22 @@ public sealed partial class ApiServer : IAsyncDisposable
                 await context.Response.WriteAsJsonAsync(HostsGuardian.Core.Services.PassiveIdentityEvidence.Read());
                 return true;
             case "/v2/discovery":
-                var lan=(_runtimeStatus as EngineRuntimeStatus)?.Diagnostics?.Snapshot().Devices?.LanDevices ??
-                    HostsGuardian.Core.Services.LanObservationStore.Shared.Observe(HostsGuardian.Core.Services.PassiveIdentityEvidence.Read(),DateTimeOffset.UtcNow);
-                await context.Response.WriteAsJsonAsync(lan);
+                var lan=(_runtimeStatus as EngineRuntimeStatus)?.Diagnostics?.Snapshot().Devices?.LanDevices;
+                if (lan is null)
+                {
+                    var network = HostsGuardian.Core.Services.PassiveIdentityEvidence.Read();
+                    var now = DateTimeOffset.UtcNow;
+                    var observed = HostsGuardian.Core.Services.LanObservationStore.Shared.Observe(network, now);
+                    lan = observed;
+                }
+                var sampledAt = DateTimeOffset.UtcNow;
+                if (_users is not null) lan = Infrastructure.Apply(lan, sampledAt);
+                await context.Response.WriteAsJsonAsync(DeviceIdentityProjection.Apply(lan, _policy.ReadFullPolicy().Policy, sampledAt));
+                return true;
+            case "/v3/infrastructure" when _users is not null:
+                var snapshotTime = DateTimeOffset.UtcNow;
+                await context.Response.WriteAsJsonAsync(Infrastructure.Snapshot(snapshotTime, FingerprintDiscovery.Snapshot(snapshotTime))
+                    with { SharedDnsSources = _bindings.SharedSources() });
                 return true;
             case "/v2/diagnostics":
                 if ((_runtimeStatus as EngineRuntimeStatus)?.Diagnostics is not { } diagnostics) { context.Response.StatusCode = 404; return true; }
@@ -347,7 +371,7 @@ public sealed partial class ApiServer : IAsyncDisposable
                 var scope = context.Request.Query["scope"].ToString();
                 var snapshot = _policy.State.GetSnapshot();
                 await context.Response.WriteAsJsonAsync(DevicePolicyEvaluator.Explain(snapshot, snapshot.Policy ?? FullDnsPolicy.Empty,
-                    _bindings.Read(), new(DnsTransport.Udp, address, 0, DateTimeOffset.UtcNow, scope == "" ? null : scope), domain, DateTimeOffset.UtcNow));
+                    _bindings.Read(), _bindings.MarkSharedSource(new(DnsTransport.Udp, address, 0, DateTimeOffset.UtcNow, scope == "" ? null : scope)), domain, DateTimeOffset.UtcNow));
                 return true;
             case "/dns/status":
                 await context.Response.WriteAsJsonAsync(GetDnsStatus());
@@ -432,7 +456,7 @@ public sealed partial class ApiServer : IAsyncDisposable
             context.Response.StatusCode = result.FailureCategory switch
             {
                 "InvalidPolicy" => 400,
-                "RestoreFault" or "NotLoaded" or "RevisionExhausted" or "RevisionConflict" or "InstanceConflict" => 409,
+                "RestoreFault" or "NotLoaded" or "RevisionExhausted" or "RevisionConflict" or "InstanceConflict" or "IdentityConflict" => 409,
                 _ => 503
             };
             return context.Response.WriteAsJsonAsync(new { ok = false, error = result.Message,

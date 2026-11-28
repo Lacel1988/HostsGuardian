@@ -55,7 +55,7 @@ internal static class Phase5ES1Tests
         {
             Config = new EngineConfig
             {
-                ApiBindIp = "127.0.0.1", ApiPort = Port(), DnsListenPort = Port(),
+                ApiBindIp = "127.0.0.1", ApiPort = Port(), DnsListenPort = FixturePorts.Dns(),
                 PolicyFilePath = Path.Combine(directory, "s1-" + Guid.NewGuid().ToString("N"), "policy.json"),
                 CredentialPath = Path.Combine(directory, "temporary-token"),
                 CertificatePath = Path.Combine(directory, "temporary-cert.pem"),

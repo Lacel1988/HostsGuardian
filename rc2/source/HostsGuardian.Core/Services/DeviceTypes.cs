@@ -29,6 +29,8 @@ public static class DeviceTypes
     public static DeviceTypeAssessment Present(string? confirmed,DeviceClassification? classification,IEnumerable<string> hostnames,DateTimeOffset now,InferredClassificationMemory? retained=null)
     {
         if(!string.IsNullOrWhiteSpace(confirmed))return Assess(confirmed,[]);
+        if(classification?.ConflictingEvidence==true && classification.AssessedAtUtc>=now.AddMinutes(-5) && classification.AssessedAtUtc<=now.AddSeconds(5))
+            return new(Find("Unknown")!,"UNKNOWN","Unknown",classification.Reason){EvidenceState="CONFLICT"};
         if(retained is not null && retained.RetainUntilUtc>now && retained.Classification.AssessedAtUtc<=now.AddSeconds(5) && retained.Classification.DeviceType!="Unknown" && Find(retained.Classification.DeviceType) is not null && retained.Classification.Confidence is "Medium" or "High")
         {
             var last=retained.Classification;var conflict=classification?.ConflictingEvidence==true;
@@ -37,7 +39,7 @@ public static class DeviceTypes
             return new(Find(last.DeviceType) ?? Find("Unknown")!,"INFERRED",last.Confidence,last.Reason+" "+string.Join("; ",retained.Provenance)+(conflict?" Current evidence conflicts; this is the last reliable inference.":"")){EvidenceState=state,LastClassifiedUtc=last.AssessedAtUtc};
         }
         if(classification is null)return Assess("",hostnames);
-        if(classification.AssessedAtUtc<now.AddMinutes(-5) || classification.AssessedAtUtc>now.AddSeconds(5))return new(Find("Unknown")!,"UNKNOWN","Unknown","Classification expired; refresh observations.");
+        if((classification.EvidenceFreshUntilUtc ?? classification.AssessedAtUtc.AddMinutes(5))<now || classification.AssessedAtUtc>now.AddSeconds(5))return new(Find("Unknown")!,"UNKNOWN","Unknown","Classification expired; refresh observations.");
         return new(Find(classification.DeviceType) ?? Find("Unknown")!,classification.DeviceType=="Unknown"?"UNKNOWN":"INFERRED",classification.Confidence,classification.Reason);
     }
     public static DeviceTypeAssessment Assess(string? confirmedType,IEnumerable<string> observedHostnames)
@@ -48,7 +50,12 @@ public static class DeviceTypes
             new(unknown,"UNKNOWN","Unknown","Unrecognized user metadata retained; no automatic replacement.");
         var names=observedHostnames.Where(n=>!string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         if(names.Length!=1)return new(unknown,"UNKNOWN","Unknown","Insufficient or conflicting observed hostname evidence; MAC/vendor alone is not a type.");
-        var tokens=Regex.Split(names[0].ToLowerInvariant(),"[^a-z0-9]+").ToHashSet(StringComparer.Ordinal);
+        // Preserve word boundaries in common OS-generated CamelCase/acronym names.
+        // No machine/vendor/model-specific patterns and no substring matching.
+        var words=Regex.Replace(names[0],"([A-Z]+)([A-Z][a-z])","$1 $2");
+        words=Regex.Replace(words,"([a-z0-9])([A-Z])","$1 $2");
+        var tokens=Regex.Split(words.ToLowerInvariant(),"[^a-z0-9]+").ToHashSet(StringComparer.Ordinal);
+        tokens.UnionWith(Regex.Split(names[0].ToLowerInvariant(),"[^a-z0-9]+"));
         var hints=All.Where(t=>t.HostnameHints.Any(tokens.Contains)).ToArray();
         return hints.Length==1 ? new(hints[0],"INFERRED","Low","Observed hostname category hint; name is not proof of device type.") :
             new(unknown,"UNKNOWN","Unknown","No unique supported hostname category hint; MAC/vendor alone is not a type.");

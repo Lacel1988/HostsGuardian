@@ -1,5 +1,6 @@
 """Isolated G4/R3 preimage, quarantine and restore cases; no live Reviewer."""
 import json
+import os
 import unittest
 from unittest.mock import patch
 from orchestrator import recovery
@@ -113,12 +114,12 @@ class RecoveryTests(unittest.TestCase):
 
     def test_restore_failure_retains_quarantine_and_consumes_attempt(self):
         self.edit()
-        original = recovery.durable
-        def fail_target(path, raw):
+        original = recovery.restore_target
+        def fail_target(root, path, observed, wanted, **kwargs):
             if str(path).endswith("a.txt"):
                 raise OSError("fixture write failure")
-            return original(path, raw)
-        with patch.object(recovery, "durable", side_effect=fail_target):
+            return original(root, path, observed, wanted, **kwargs)
+        with patch.object(recovery, "restore_target", side_effect=fail_target):
             with self.assertRaises(OSError):
                 self.restore()
         self.assertTrue(recovery.marker_path(self.f.root).exists())
@@ -239,12 +240,12 @@ class RecoveryTests(unittest.TestCase):
     def test_partial_recovery_failure_can_resume_with_fresh_approval(self):
         self.edit()
         self.edit("Wpf/b.txt")
-        original = recovery.durable
-        def fail_second(path, raw):
+        original = recovery.restore_target
+        def fail_second(root, path, observed, wanted, **kwargs):
             if str(path).endswith("b.txt"):
                 raise OSError("second restore write failed")
-            return original(path, raw)
-        with patch.object(recovery, "durable", side_effect=fail_second):
+            return original(root, path, observed, wanted, **kwargs)
+        with patch.object(recovery, "restore_target", side_effect=fail_second):
             with self.assertRaises(OSError):
                 self.restore()
         self.assertEqual((self.f.root / "Core/a.txt").read_text(), "user original")
@@ -253,6 +254,75 @@ class RecoveryTests(unittest.TestCase):
         approval["id"] = "separately-authorized-retry"
         anchor = recovery.sha(canonical(approval).encode())
         self.assertEqual(recovery.restore(approval, anchor)["status"], "PASS")
+
+    @unittest.skipUnless(os.name == 'nt', 'Native Windows handle identity and ACL')
+    def test_forward_write_interruption_recovers_only_with_recorded_identity(self):
+        from orchestrator.development import open_windows_edit
+
+        target = self.f.root / "Core/a.txt"
+        with open_windows_edit(target, create=False) as stream:
+            recovery.record_edit_intent(self.run, "Core/a.txt", stream, b"authorized replacement")
+            stream.write(b"auth")
+            stream.flush()
+            os.fsync(stream.fileno())
+        self.assertEqual(target.read_bytes(), b"auth original")
+        self.assertEqual(self.restore()["status"], "PASS")
+        self.assertEqual(target.read_bytes(), b"user original")
+
+    def test_checkpoint_refusal_precedes_recovery_writes(self):
+        self.edit()
+        approval, anchor = self.approve()
+        def disconnected(*_):
+            raise ValueError("Protected checkpoint disconnected")
+        with self.assertRaisesRegex(ValueError, "checkpoint disconnected"):
+            recovery.restore(approval, anchor, before_restore=disconnected)
+        self.assertEqual((self.f.root / "Core/a.txt").read_text(), "authorized replacement")
+        self.assertFalse(list(self.run.glob("recovery-*.json")))
+
+    @unittest.skipUnless(os.name == 'nt', 'Native Windows handle identity and ACL')
+    def test_same_byte_file_replacement_cannot_be_recovered_as_original_file(self):
+        from orchestrator.development import open_windows_edit
+
+        self.edit()
+        target = self.f.root / "Core/a.txt"
+        with open_windows_edit(target, create=False) as stream:
+            recovery.record_edit_intent(self.run, "Core/a.txt", stream, b"authorized replacement")
+        substitute = self.f.base / "substitute.txt"
+        substitute.write_bytes(target.read_bytes())
+        os.replace(substitute, target)
+        with self.assertRaisesRegex(ValueError, "identity or ACL changed"):
+            self.restore()
+        self.assertTrue(recovery.marker_path(self.f.root).exists())
+
+    @unittest.skipUnless(os.name == 'nt', 'Native Windows handle identity and ACL')
+    def test_recovery_restarts_after_interrupted_write_in_same_file(self):
+        from orchestrator.development import open_windows_edit, verify_edit_handle, windows_edit_identity
+
+        self.edit()
+        target = self.f.root / "Core/a.txt"
+        with open_windows_edit(target, create=False) as stream:
+            identity = windows_edit_identity(stream)
+        def interrupted(root, path, before, content, *, before_write):
+            with open_windows_edit(path, create=False) as stream:
+                verify_edit_handle(stream, before)
+                before_write(stream)
+                stream.seek(0)
+                stream.write(content[:5])
+                stream.flush()
+                os.fsync(stream.fileno())
+            raise OSError("Injected interruption inside one file")
+
+        with patch.object(recovery, "write_edit", side_effect=interrupted), self.assertRaises(OSError):
+            self.restore()
+        self.assertEqual(target.read_bytes(), b"user rized replacement")
+        self.assertTrue(recovery.marker_path(self.f.root).exists())
+        approval, _ = self.approve()
+        approval["id"] = "native-recovery-new-approval"
+        digest = recovery.sha(canonical(approval).encode())
+        self.assertEqual(recovery.restore(approval, digest)["status"], "PASS")
+        self.assertEqual(target.read_bytes(), b"user original")
+        with open_windows_edit(target, create=False) as stream:
+            self.assertEqual(windows_edit_identity(stream), identity)
 
     def test_evidence_link_rejected(self):
         self.edit()
@@ -293,32 +363,24 @@ class RecoveryTests(unittest.TestCase):
             self.restore()
 
     def test_real_executor_second_write_failure_is_recoverable(self):
-        import contextlib
-        import io
-        from orchestrator import managed
-        recovery.finish(self.f.root)
-        profile = asdict(self.f.profile)
-        profile["components"] = dict(profile["components"])
-        profile["requirements"] = dict(profile["requirements"])
-        values = {"profile": profile, "request": asdict(self.f.operation),
-                  "authorization": asdict(self.f.auth(("core", "wpf"))),
-                  "budget": {"total_timeout_seconds": 60}}
-        argv = []
-        for name, value in values.items():
-            path = self.f.base / (name + ".json")
-            path.write_text(json.dumps(value))
-            argv.extend(["--" + name, str(path)])
-        argv.extend(["--artifacts", str(self.f.base / "write-failure-run")])
+        from orchestrator import development
+        from orchestrator.budget import ExecutionBudget
+        from orchestrator.decisions import ExecutionFailure
+        from orchestrator.governance import ManagedDevelopmentWorker
+
         target = self.f.root / "Wpf/b.txt"
-        path_type = type(target)
-        original = path_type.write_bytes
-        def fail_second(path, raw):
+        original = development.write_edit
+        def fail_second(root, path, before, raw):
             if path == target:
                 raise OSError("isolated second source write failure")
-            return original(path, raw)
-        with patch.object(path_type, "write_bytes", fail_second):
-            with contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(managed.main(argv), 1)
+            return original(root, path, before, raw)
+
+        worker = ManagedDevelopmentWorker("fixture", self.f.profile, self.f.auth(("core", "wpf")))
+        worker.budget = ExecutionBudget(60)
+        with exclusive_managed_run(self.f.profile):
+            with patch.object(development, "write_edit", fail_second), self.assertRaises(ExecutionFailure):
+                worker.run(self.f.operation, self.f.cancel, lambda *_: None)
+            recovery.finish(self.f.root)
         self.assertTrue(recovery.marker_path(self.f.root).exists())
         self.assertEqual((self.f.root / "Core/a.txt").read_text(), "authorized replacement")
         self.assertEqual(target.read_text(), "user original")

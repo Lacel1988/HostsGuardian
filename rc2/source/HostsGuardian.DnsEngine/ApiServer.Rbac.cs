@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Text.Json;
 using HostsGuardian.Core.Models;
+using HostsGuardian.Core.Services;
 using Microsoft.AspNetCore.Http;
 
 namespace HostsGuardian.DnsEngine;
@@ -97,7 +98,9 @@ public sealed partial class ApiServer
                     var snapshot = _policy.State.GetSnapshot();
                     var mapping = _bindings.Read(); var observedAt = DateTimeOffset.UtcNow;
                     bool deviceIdentified = scope.HasValue && mapping.Observations.Where(b => b.DeviceId == scope).Any(b =>
-                        AddressBindingStore.Resolve(mapping, read.Policy, new(DnsTransport.Udp, b.Address, 0, observedAt, b.NetworkScope), observedAt) is var identity && identity.DeviceId == scope && identity.State == "Validated");
+                        AddressBindingStore.Resolve(mapping, read.Policy, _bindings.MarkSharedSource(
+                            new(DnsTransport.Udp, b.Address, 0, observedAt, b.NetworkScope)), observedAt) is var identity &&
+                        identity.DeviceId == scope && identity.State == "Validated");
                     var entries = HostsGuardian.Core.Services.DomainBlockList.Entries(read.Policy);
                     var rows = entries
                         .Where(e => e.DeviceId == scope || scope.HasValue && e.DeviceId == null).Select(e => e.Domain).Distinct().Order(StringComparer.Ordinal)
@@ -161,9 +164,65 @@ public sealed partial class ApiServer
             });
             await WritePolicyResultAsync(context, result, false); return true;
         }
+        if (request.Method == "POST" && path == "/v3/device-name")
+        {
+            if (actor.Role != UserRole.Admin) throw new AuthFailure(403, "Administrator required");
+            using var body = await ReadAuthDocument(context);
+            var root = body.RootElement;
+            Fields(root, "expectedRevision", "expectedInstanceId", "targetKind", "targetId", "name", "expectedMac");
+            var name = RequiredText(root, "name").Trim();
+            if (name.Length is < 1 or > 80 || name.Any(char.IsControl)) throw new ArgumentException("Invalid device name");
+            var target = root.GetProperty("targetId").GetGuid();
+            var kind = RequiredText(root, "targetKind");
+            var expectedMac = RequiredText(root, "expectedMac");
+            if (target == Guid.Empty || kind is not ("registration" or "observation")) throw new ArgumentException();
+            LanDeviceObservation[] observed = [];
+            if (kind == "observation")
+            {
+                var neighbors = PassiveIdentityEvidence.Read();
+                observed = LanObservationStore.Shared.Observe(neighbors, DateTimeOffset.UtcNow);
+            }
+            Guid deviceId = target;
+            var save = users.WithCurrent(actor, current =>
+            {
+                if (current.Role != UserRole.Admin) throw new AuthFailure(403, "Administrator required");
+                var read = _policy.ReadFullPolicy();
+                var devices = read.Policy.Devices;
+                if (kind == "registration")
+                {
+                    var record = devices.SingleOrDefault(d => d.DeviceId == target) ??
+                        throw new AuthFailure(409, "Registration changed");
+                    devices = devices.Replace(record, DeviceIdentityProjection.Rename(record, name));
+                }
+                else
+                {
+                    var row = observed.SingleOrDefault(o => o.ObservationDeviceId == target);
+                    var now = DateTimeOffset.UtcNow;
+                    var evidence = row?.Evidence.Where(e => (e.ReadAtUtc ?? e.ObservedAtUtc) > now.AddSeconds(-30) &&
+                        (e.ReadAtUtc ?? e.ObservedAtUtc) <= now &&
+                        !e.NeighborState.Split('/').Any(s => s is "FAILED" or "INCOMPLETE")).ToArray() ?? [];
+                    var macs = evidence.Select(e => DevicePolicyIdentity.NormalizeMac(e.Mac)).Distinct().ToArray();
+                    if (row is null || row.EvidenceOmitted != 0 || macs.Length != 1 || !IdentityReconciliation.UnicastMac(macs[0]) ||
+                        macs[0] == "00:00:00:00:00:00" || macs[0] != expectedMac ||
+                        observed.Count(o => o.Evidence.Any(e => DevicePolicyIdentity.NormalizeMac(e.Mac) == expectedMac)) != 1 ||
+                        observed.Any(o => o.ObservationDeviceId != target && o.Evidence.Any(e => evidence.Any(s =>
+                            s.Address == e.Address && s.Interface == e.Interface))) ||
+                        devices.Any(d => DevicePolicyIdentity.NormalizeMac(d.Mac) == expectedMac ||
+                            d.AcceptedNetworkIdentities?.Any(i => DevicePolicyIdentity.NormalizeMac(i.Mac) == expectedMac) == true))
+                        throw new AuthFailure(409, "Observation or MAC changed; review the current device");
+                    deviceId = Guid.NewGuid();
+                    devices = devices.Add(new(deviceId, name, expectedMac, "local", "User-confirmed registration from current LAN observation"));
+                }
+                return _policy.ReplaceFull(new(root.GetProperty("expectedRevision").GetInt64(),
+                    read.Policy with { Devices = devices }, RequiredText(root, "expectedInstanceId")));
+            });
+            if (!save.Success) await WritePolicyResultAsync(context, save, false);
+            else await context.Response.WriteAsJsonAsync(new { ok = true, deviceId });
+            return true;
+        }
         // Observer has every non-secret system read, but no mutation, including unknown future endpoints.
         if (actor.Role == UserRole.Observer && request.Method != "GET") throw new AuthFailure(403, "Read-only role");
-        if (actor.Role == UserRole.Observer && path is not ("" or "/health" or "/dns/status" or "/rules/blocked" or "/v2/identity-evidence" or "/v2/discovery" or "/v2/diagnostics" or "/v2/operational-events" or "/v3/activity" or "/v3/policy-audit" or "/v2/dns-observations" or "/v2/capabilities" or "/v2/policy" or "/v2/bindings" or "/v2/effective-policy"))
+        if (actor.Role == UserRole.Observer && path is not ("" or "/health" or "/dns/status" or "/rules/blocked" or "/v2/identity-evidence" or "/v2/discovery" or "/v2/diagnostics" or "/v2/operational-events" or "/v3/activity" or "/v3/infrastructure" or "/v3/policy-audit" or "/v2/dns-observations" or "/v2/capabilities" or "/v2/policy" or "/v2/bindings" or "/v2/effective-policy"))
             throw new AuthFailure(403, "Endpoint not in non-secret system read allowlist");
         if (actor.Role == UserRole.Operator) { await OperatorRead(context, actor, path); return true; }
         // Recheck version immediately before legacy dispatch. Scoped mutations above execute under this same directory lock.

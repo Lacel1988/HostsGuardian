@@ -51,7 +51,7 @@ internal static class Phase5ATests
 
     private static EngineConfig Config(string directory, string policyPath) => new()
     {
-        ApiBindIp = "127.0.0.1", ApiPort = ApiPort(), DnsListenPort = DnsPort(),
+        ApiBindIp = "127.0.0.1", ApiPort = ApiPort(), DnsListenPort = FixturePorts.Dns(),
         UpstreamDnsIpv4 = "127.0.0.1", UpstreamDnsPort = DnsPort(), UpstreamTimeoutMs = 1000,
         PolicyFilePath = policyPath,
         CredentialPath = Path.Combine(directory, "temporary-token"),

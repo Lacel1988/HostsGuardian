@@ -208,6 +208,29 @@ def prepare(plan, worker, operation):
     return packet(plan)
 
 
+def check_packet_source(data, binding, after=None, *, require_edit_manifest=False):
+    """Bind a planned edit before dispatch and retain the G4 postimage separately."""
+    manifest = data['manifest']
+    require(manifest['revision'] == binding['workspace']['baseline'], 'Review revision mismatch')
+    edit_manifest = data['contents'].get('owned-edits.json')
+    if binding['operation']['argv'][0] == 'owned-edits' and edit_manifest is not None:
+        require(sha(edit_manifest.encode()) == binding['payload_sha256'], 'Review edit payload differs')
+        require(manifest['source_identity'] == binding['source_identity'], 'Review preimage differs')
+        edits = strict_json(edit_manifest)
+        before = strict_json(data['contents'].get('before-files.json', 'null'))
+        require(isinstance(before, dict) and set(before) == {item['path'] for item in edits},
+                'Review before-file coverage differs')
+        for item in edits:
+            content = before[item['path']]
+            require(content is None or isinstance(content, str), 'Review before-file content is not UTF-8 text')
+            digest = sha(content.encode()) if content is not None else None
+            require(digest == item['before_sha256'], 'Review before-file hash differs')
+    elif require_edit_manifest:
+        raise ReviewViolation('Approved edit manifest missing from the independent review packet')
+    elif after is not None:
+        require(manifest['source_identity'] == after, 'Stale reviewer packet')
+
+
 def _preparation_path(value):
     """Local canonical paths only; reject aliases before touching the filesystem."""
     require(isinstance(value, str) and value and not value.startswith(('\\\\', '//')) and
@@ -346,8 +369,6 @@ def validate_record(record, binding, g4, task_id, command, mandatory=False):
     require(plan['binding_identity'] == evidence_hash(binding) and plan['input_origin'] == 'operator-reviewed'
             and plan['schema'] == VERSION and plan['id'] != binding['authorization']['id']
             and bool(plan['id']) and bool(plan['evidence_refs']), 'Review permission binding')
-    require(data['manifest']['source_identity'] == g4['source_identity'] and
-            data['manifest']['revision'] == binding['workspace']['baseline'], 'Stale reviewer packet')
     require(set(data['contents']) == set(data['hashes']) and
             sha(data['contents']['manifest.json'].encode()) == plan['manifest_sha256'] and
             strict_json(data['contents']['manifest.json']) == data['manifest'], 'Review manifest integrity')
@@ -356,6 +377,7 @@ def validate_record(record, binding, g4, task_id, command, mandatory=False):
         require(sha(text.encode()) == data['hashes'][name], 'Embedded review evidence hash')
     for entry in data['manifest']['files']:
         require(data['hashes'][entry['name']] == entry['sha256'], 'Manifest evidence hash')
+    check_packet_source(data, binding, g4['source_identity'])
     runtime = record['runtime']
     require(runtime.get('evidence_origin') in {'live', 'fixture'} and
             runtime == {'transport': 'codex-app-server', 'auth': 'chatgpt', 'profile': 'reviewer',
@@ -719,9 +741,9 @@ def run_review(plan, worker, operation, machine, ledger):
                 'Review already consumed or task not verifying')
         data = prepare(plan, worker, operation)
         binding = worker.evidence_binding
-        require(data['manifest']['source_identity'] == worker.revalidation_decision.source_identity ==
-                source_identity(worker.profile.root), 'Review source changed after G4')
-        require(data['manifest']['revision'] == worker.profile.baseline, 'Review revision mismatch')
+        after = worker.revalidation_decision.source_identity
+        check_packet_source(data, binding, after)
+        require(after == source_identity(worker.profile.root), 'Review source changed after G4')
         require(Path(plan['package']) != ledger.path.parent and
                 Path(plan['package']) not in ledger.path.parents and
                 ledger.path.parent not in Path(plan['package']).parents, 'Review packet overlaps ledger')
@@ -741,7 +763,7 @@ def run_review(plan, worker, operation, machine, ledger):
             independence = (adapter.independence_receipt(request, result)
                             if hasattr(adapter, 'independence_receipt') else None)
         checkpoint()
-        require(source_identity(worker.profile.root) == data['manifest']['source_identity'], 'Reviewer source mutation')
+        require(source_identity(worker.profile.root) == after, 'Reviewer source mutation')
         require(packet(plan) == data, 'Reviewer evidence mutation')
         check_config(plan)
         require((ledger.sequence, ledger.head, sha(read_evidence(ledger.path))) == live_anchor,

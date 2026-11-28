@@ -7,6 +7,7 @@ public sealed record DnsRequestContext(DnsTransport Transport, string SourceAddr
     DateTimeOffset ReceivedAtUtc, string? NetworkScope)
 {
     public Guid CorrelationId { get; init; } = Guid.NewGuid();
+    public bool IsSharedSource { get; init; }
     public static DnsRequestContext From(DnsTransport transport, IPEndPoint peer, DateTimeOffset receivedAtUtc,
         string? networkScope = null) => new(transport, (peer.Address.IsIPv4MappedToIPv6 ? peer.Address.MapToIPv4() : peer.Address).ToString(), peer.Port, receivedAtUtc, networkScope);
 }

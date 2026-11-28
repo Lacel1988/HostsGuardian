@@ -7,6 +7,8 @@ public sealed record LanDeviceObservation(Guid ObservationDeviceId, string Stabi
     public DateTimeOffset? LastReadAtUtc {get;init;}
     public InferredClassificationMemory? LastReliableClassification {get;init;}
     public DeviceClassification? Classification {get;init;}
+    public FingerprintEvidence[] AdvertisedHostnames { get; init; } = [];
+    public InfrastructureHostname[] InfrastructureHostnames { get; init; } = [];
     public DeviceIdentityPresentation? Identity { get; init; }
     public string DnsActivity { get; init; } = "NOT OBSERVED";
     public string Coverage { get; init; } = "UNKNOWN";

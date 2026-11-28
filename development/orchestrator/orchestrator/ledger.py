@@ -134,8 +134,14 @@ class Ledger:
             require(bool(auth['id']) and bool(auth['evidence_refs']) and op['category'] == 'owned-development' and
                     value['canonical_cwd'] == ws['root'] and ws['branch'].casefold() not in {'', 'main', 'master'} and
                     re.fullmatch('[0-9a-f]{40}', ws['baseline']) is not None, 'Invalid managed scope binding')
-            require(op['argv'] == ['git', '--no-optional-locks', 'diff', '--check'] or
-                    (len(op['argv']) == 2 and op['argv'][0] == 'owned-edits'), 'Unsupported evidence operation')
+            if op['argv'][:1] == ['project-check']:
+                from .project_checks import check_request
+
+                check_request(op['argv'])
+                require(value['payload_sha256'] is None, 'Unexpected project check payload')
+            else:
+                require(op['argv'] == ['git', '--no-optional-locks', 'diff', '--check'] or
+                        (len(op['argv']) == 2 and op['argv'][0] == 'owned-edits'), 'Unsupported evidence operation')
         check_binding(binding)
         task_id = events[0]['task_id']
         require(events[0]['event'] == 'CREATED', 'Missing task creation')
@@ -346,6 +352,14 @@ class Ledger:
             facts = Ledger._validate(events, cert['binding'], summary)
             require(all(cert[k] == v for k, v in facts.items()) and cert['ledger_events'] == len(events) and
                     cert['chain_head'] == events[-1]['event_hash'], 'Completion certificate binding mismatch')
+            g4 = summary['revalidation']
+            releases = [ref.partition(':')[2] for ref in g4['evidence_refs']
+                        if ref.startswith('release-manifest-sha256:')]
+            if releases:
+                from .project_checks import verify_release
+
+                require(len(releases) == 1, 'Ambiguous release manifest')
+                verify_release(root, releases[0], g4['source_identity'], cert['binding']['operation_identity'])
             if expected_binding is not None:
                 require(cert['binding'] == expected_binding, 'Expected operation/workspace/authorization mismatch')
             checkpoint()

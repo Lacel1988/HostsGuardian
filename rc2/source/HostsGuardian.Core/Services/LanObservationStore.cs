@@ -15,6 +15,16 @@ public sealed class LanObservationStore
     {
         lock (_gate)
         {
+            // Read the bounded provider snapshot once. Multicast observations can exist
+            // without an ARP/NDP neighbour; they never enter the binding producer.
+            var fingerprints = _fingerprints(now).Take(128).Where(e =>
+                e.ObservedAtUtc >= now.AddMinutes(-5) && e.ObservedAtUtc <= now.AddSeconds(5) &&
+                (e.ExpiresAtUtc is null || e.ExpiresAtUtc>now) &&
+                e.Provider is "mDNS" or "SSDP" && e.Value.Length <= 256 && !e.Value.Any(char.IsControl) &&
+                IPAddress.TryParse(e.Address, out var address) && !IPAddress.IsLoopback(address) &&
+                !address.Equals(IPAddress.Any) && !address.Equals(IPAddress.IPv6Any) &&
+                !address.Equals(IPAddress.Broadcast) && !address.IsIPv6Multicast &&
+                !(address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && address.GetAddressBytes()[0] >= 224)).ToArray();
             foreach (var key in _devices.Where(p => (p.Value.LastReadAtUtc ?? p.Value.LastObservedUtc) < now.AddMinutes(-10)).Select(p => p.Key).ToArray()) _devices.Remove(key);
             foreach (var evidence in observations.Take(128))
             {
@@ -36,10 +46,67 @@ public sealed class LanObservationStore
                     EvidenceOmitted = device.EvidenceOmitted + Math.Max(0,retained.Count-8),
                     Evidence = retained.OrderByDescending(e => e.ObservedAtUtc).Take(8).ToArray() };
             }
-            return _devices.Values.OrderByDescending(d => d.LastObservedUtc).Select(d=>d with {Classification=DeviceClassifier.Classify(
-                _fingerprints(now).Where(e=>d.EvidenceOmitted==0 && d.Evidence.Any(n=>n.Address==e.Address && n.ObservedAtUtc>=now.AddMinutes(-5)) && _devices.Values.Count(other=>other.Evidence.Any(n=>n.Address==e.Address))==1)
-                .Concat(d.Evidence.Where(e=>e.Hostname!="").Select(e=>new FingerprintEvidence(e.Address,"Hostname","Hostname",e.Hostname,e.ObservedAtUtc)))
-                .Concat(d.Evidence.Where(e=>e.Mac!="").Select(e=>new FingerprintEvidence(e.Address,"Neighbour/OUI","MAC scope",e.PrivateMacPossible?"Locally administered; vendor unavailable":DeviceDiscoveryService.GuessVendor(e.Mac) is {Length:>0} vendor?"Weak vendor hint: "+vendor:"Globally administered; vendor unavailable",e.ObservedAtUtc))),now)}).Select(d=>d with {LastReliableClassification=_classificationMemory.Update(d.ObservationDeviceId,d.Classification!,now)}).ToArray();
+            // Association by address is for display. Ambiguous addresses keep the
+            // advertised name on a separate provisional row without a MAC.
+            const string fingerprintKeyPrefix = "fingerprint|address:";
+            var networkRows = _devices.Where(p => !p.Key.StartsWith(fingerprintKeyPrefix, StringComparison.Ordinal))
+                .SelectMany(p => p.Value.Evidence.Select(e => (p.Key, Evidence: e)))
+                .ToLookup(p => p.Evidence.Address, StringComparer.Ordinal);
+            var hostnameTargets = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var address in networkRows.Select(g => g.Key))
+            {
+                var matches = networkRows[address].Select(p => p.Key).Distinct().Take(2).ToArray();
+                if (matches.Length == 1 && networkRows[address].Any(p => p.Evidence.ObservedAtUtc > now.AddMinutes(-5)
+                    && p.Evidence.NeighborState != "LOCAL"))
+                    hostnameTargets[address] = matches[0];
+            }
+            foreach (var group in fingerprints.GroupBy(e => e.Address, StringComparer.Ordinal))
+            {
+                var key = fingerprintKeyPrefix + group.Key;
+                if (networkRows.Contains(group.Key))
+                {
+                    if (hostnameTargets.ContainsKey(group.Key) || !group.Any(e => e.Kind == "Hostname") ||
+                        networkRows[group.Key].Any(p => p.Evidence.NeighborState == "LOCAL"))
+                        continue;
+                }
+                hostnameTargets[group.Key] = key;
+                var seen = group.Max(e => e.ObservedAtUtc);
+                if (!_devices.TryGetValue(key, out var device))
+                {
+                    if (_devices.Count >= 64) continue; // Never evict neighbour evidence for advertisements.
+                    device = new(Guid.NewGuid(), "SESSION / PROVISIONAL", "OBSERVED", seen, seen, []);
+                }
+                _devices[key] = device with { LastObservedUtc = seen, LastReadAtUtc = seen,
+                    Evidence = [new(group.Key, "", "", "OBSERVED: multicast response; MAC/interface and identity unknown", seen)] };
+            }
+            foreach (var address in networkRows.Select(g => g.Key))
+            {
+                var key = fingerprintKeyPrefix + address;
+                if (hostnameTargets.GetValueOrDefault(address) != key) _devices.Remove(key);
+            }
+            return _devices.OrderByDescending(p => p.Value.LastObservedUtc).Select(p =>
+            {
+                var d = p.Value;
+                var classificationEvidence = fingerprints
+                    .Where(e => e.Kind != "Hostname" && d.EvidenceOmitted == 0 &&
+                        d.Evidence.Any(n => n.Address == e.Address && n.ObservedAtUtc >= now.AddMinutes(-5)) &&
+                        _devices.Values.Count(other => other.Evidence.Any(n => n.Address == e.Address)) == 1)
+                    .Concat(d.Evidence.Where(e => e.Hostname != "").Select(e =>
+                        new FingerprintEvidence(e.Address, "Hostname", "Hostname", e.Hostname, e.ObservedAtUtc)))
+                    .Concat(d.Evidence.Where(e => e.Mac != "").Select(e =>
+                        new FingerprintEvidence(e.Address, "Neighbour/OUI", "MAC scope",
+                            e.PrivateMacPossible ? "Locally administered; vendor unavailable" :
+                            DeviceDiscoveryService.GuessVendor(e.Mac) is { Length: > 0 } vendor ? "Weak vendor hint: " + vendor :
+                            "Globally administered; vendor unavailable", e.ObservedAtUtc)));
+                var classification = DeviceClassifier.Classify(classificationEvidence, now);
+                return d with
+                {
+                    AdvertisedHostnames = fingerprints.Where(e => e.Provider == "mDNS" && e.Kind == "Hostname" &&
+                        hostnameTargets.GetValueOrDefault(e.Address) == p.Key).ToArray(),
+                    Classification = classification,
+                    LastReliableClassification = _classificationMemory.Update(d.ObservationDeviceId, classification, now)
+                };
+            }).ToArray();
         }
     }
     public static LanDeviceObservation[] Correlate(LanDeviceObservation[] lan, DeviceDnsDiagnostic[] dns)

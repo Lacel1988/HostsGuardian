@@ -5,10 +5,12 @@
     <TargetFramework>net8.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>2.3.1</Version><InformationalVersion>2.3.1-rc.2+blocklist.0b501e3e0439</InformationalVersion>
+    <Version>2.3.1</Version><InformationalVersion>2.3.1-hybrid-v3-development-candidate</InformationalVersion>
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="HostsGuardian.RegressionTests" />
+    <InternalsVisibleTo Include="IntegrationChecks" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="BouncyCastle.Cryptography" Version="2.6.2" />
     <ProjectReference Include="..\HostsGuardian.Core\HostsGuardian.Core.csproj" />

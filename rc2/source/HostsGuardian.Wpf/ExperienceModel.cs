@@ -48,7 +48,7 @@ public static class Loc
     public static readonly Dictionary<string,string> Strings=new()
     {
         ["FIGYELMEZTETÉS"]="WARNING",["INFORMÁCIÓ"]="INFORMATION",["Érvényesülés"]="Enforcement",["Szerepkör"]="Role",["Állapot"]="State",["Hozzárendelt / Örökölt"]="Assigned / Inherited",["Konfiguráció"]="Configuration",
-        ["Áttekintés"]="Overview",["Eszközök"]="Devices",["Domainek és policy"]="Domains & policy",["Tevékenység"]="Activity",["Diagnosztika"]="Diagnostics",["Beállítások"]="Settings",
+        ["Áttekintés"]="Overview",["Eszközök"]="Devices",["Hálózati infrastruktúra"]="Network infrastructure",["Domainek és policy"]="Domains & policy",["Tevékenység"]="Activity",["Diagnosztika"]="Diagnostics",["Beállítások"]="Settings",
         ["Részletek"]="Details",["← Vissza"]="← Back",["Bizonyítékok"]="Evidence",["Bejelentkezés"]="Sign in",["Felhasználónév"]="Username",["Jelszó"]="Password",["Kijelentkezés"]="Sign out",["Zárolás"]="Lock",["Feloldás"]="Unlock",
         ["Biztonság és hozzáférés"]="Security & access",["Védelmi profil"]="Protection profile",["Nyelv"]="Language",["Megjelenés"]="Appearance",["Értesítések"]="Notifications",["Naplómegőrzés"]="Log retention",["Felhasználók és jogosultságok"]="Users & permissions",
         ["Sötét"]="Dark",["Világos"]="Light",["Magyar"]="Hungarian",["Rendszernyelv követése"]="Follow system language",["Finom felületi animációk engedélyezése"]="Enable subtle interface animations",

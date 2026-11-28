@@ -44,24 +44,6 @@ internal static class Phase5BTests
         return response;
     }
 
-    private static int DualPort()
-    {
-        for (var attempt = 0; attempt < 20; attempt++)
-        {
-            var tcp = new TcpListener(IPAddress.Loopback, 0);
-            tcp.Start();
-            var port = ((IPEndPoint)tcp.LocalEndpoint).Port;
-            try
-            {
-                using var udp = new UdpClient(new IPEndPoint(IPAddress.Loopback, port));
-                return port;
-            }
-            catch (SocketException) { }
-            finally { tcp.Stop(); }
-        }
-        throw new Exception("No isolated dual-transport port available");
-    }
-
     private sealed class Fixture : IAsyncDisposable
     {
         public UdpClient Upstream { get; } = new(new IPEndPoint(IPAddress.Loopback, 0));
@@ -77,7 +59,7 @@ internal static class Phase5BTests
             PolicyPath = Path.Combine(directory, "phase5b-" + Guid.NewGuid().ToString("N"), "policy.json");
             var config = new EngineConfig
             {
-                DnsListenPort = DualPort(), ApiPort = DualPort(), ApiBindIp = "127.0.0.1",
+                DnsListenPort = FixturePorts.Dns(), ApiPort = FixturePorts.Https(), ApiBindIp = "127.0.0.1",
                 UpstreamDnsIpv4 = "127.0.0.1", UpstreamDnsPort = ((IPEndPoint)Upstream.Client.LocalEndPoint!).Port,
                 UpstreamTimeoutMs = 1000, PolicyFilePath = PolicyPath,
                 CredentialPath = Path.Combine(directory, "temporary-token"),

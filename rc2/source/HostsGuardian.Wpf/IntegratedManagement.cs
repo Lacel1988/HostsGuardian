@@ -59,7 +59,7 @@ public sealed partial class PrototypeWindow
  }
  void IntegratedSettings()
  {
-  page.Children.Add(Ui.Card(Ui.Stack(Ui.Text("Megjelenés",21,bold:true),Actions(("Sötét",()=>ChangeTheme(false),"RcDark"),("Világos",()=>ChangeTheme(true),"RcLight"),("Magyar",()=>ChangeLanguage(false),"RcHu"),("English",()=>ChangeLanguage(true),"RcEn")))));
+  page.Children.Add(Ui.Card(Ui.Stack(Ui.Text("Megjelenés",21,bold:true),Actions(("Sötét",()=>ChangeTheme(false),"RcDark"),("Világos",()=>ChangeTheme(true),"RcLight"),("Magyar",()=>ChangeLanguage(false),"RcHu"),("English",()=>ChangeLanguage(true),"RcEn")),AnimationPreference(),Ui.Text(Loc.Pick("Az operációs rendszer csökkentett mozgását tiszteletben tartjuk.","The operating system reduced-motion preference is respected."),14,"#B6C6DA"))));
   page.Children.Add(Ui.Card(Ui.Stack(Ui.Text("Hitelesített Engine-kapcsolat",21,bold:true),Ui.Text(uatConnectionNotice),Ui.Text((userSession?.Username??"")+" · "+(userSession?.Role??"")+" · 15 perces munkamenet"),Actions(("Kijelentkezés",()=>SignOut(),"RemoteSignOut")))));
   if(IsAdmin){var content=Ui.Stack(Ui.Text("Felhasználók és jogosultságok",21,bold:true));page.Children.Add(Ui.Card(content));_=LoadServerUsers(content);}
   else page.Children.Add(Ui.Text("A felhasználókezelés kizárólag Admin jogosultsággal érhető el."));
@@ -92,5 +92,17 @@ public sealed partial class PrototypeWindow
    try{if(user==null)await userSession!.Call("/v1/users",new{name=name.Text.Trim(),role=selectedRole,devices=ids,password=password.Password});else await userSession!.Call($"/v1/users/{user.Id}/update",new{expectedVersion=user.Version,role=selectedRole,enabled=user.Enabled,devices=ids});CloseModal();BuildPage();}finally{password.Clear();}
   },error),"SaveServerUser")));Modal(user==null?"Új Engine-felhasználó":"Engine-jogosultság módosítása",content);
  }
- void IntegratedRulesPage()=>BuildDomainBlockList();
+ void IntegratedRulesPage()
+ {
+  BuildDomainBlockList();
+  if (IsAdmin)
+  {
+   var summary = EngineText(() => EngineData.Fresh("/v2/policy")
+    ? string.Join("\n", Json.A(Json.P(Json.P(EngineData.Value("/v2/policy"), "policy"), "program"), "schedules")
+      .Select(s => $"{Json.S(s, "name")} · {Json.S(s, "timeZoneId")} · " +
+        (Json.B(s, "enabled") == true ? Loc.Pick("Engedélyezve", "Enabled") : Loc.Pick("Kikapcsolva", "Disabled"))))
+    : Loc.Pick("Az Engine ütemezése nem elérhető.", "Engine schedules are unavailable."));
+   page.Children.Add(new Expander { Header = Loc.Pick("Engine-ütemezések", "Engine schedules"), Content = summary });
+  }
+ }
 }

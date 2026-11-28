@@ -7,4 +7,5 @@ public sealed record DeviceIdentityPresentation(Guid? DeviceId, string FriendlyN
     public string[] Groups { get; init; } = [];
     public string DeviceType { get; init; } = "";
     public bool PrivateMacPossible { get; init; }
+    public bool ObservedHostnameHistorical { get; init; }
 }

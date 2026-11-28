@@ -15,8 +15,23 @@ public static class Program
     [STAThread] public static void Main(string[] args)
     {
         var app=new Application{ShutdownMode=ShutdownMode.OnMainWindowClose};app.Resources.MergedDictionaries.Add((ResourceDictionary)Application.LoadComponent(new Uri("Styles.xaml",UriKind.Relative)));Theme.Initialize();
+        if(args.Length==2 && args[0]=="--verify-binding-identity")
+        {
+            try { BindingIdentityChecks.Run(args[1]); }
+            catch(Exception ex) { Directory.CreateDirectory(args[1]);File.WriteAllText(Path.Combine(args[1],"failure.txt"),ex.ToString());Environment.ExitCode=1; }
+            finally { app.Shutdown(); }
+            return;
+        }
+        if(args.Length==2 && args[0]=="--verify-fingerprinting")
+        {
+            try { FingerprintChecks.Run(args[1]); }
+            catch(Exception ex) { Directory.CreateDirectory(args[1]);File.WriteAllText(Path.Combine(args[1],"failure.txt"),ex.ToString());Environment.ExitCode=1; }
+            finally { app.Shutdown(); }
+            return;
+        }
         var verification=args.Length==3&&(args[0]=="--verify-rbac"||args[0]=="--verify-block-list-restart")?args[2]:null;
         var window=new PrototypeWindow(verification==null){ReleaseCandidate=true,AutoStartup=false,SkipLogin=false};
+        window.Title="HostsGuardian – DEVELOPMENT CANDIDATE – NOT APPROVED RELEASE";
         if(args.Length==2&&args[0]=="--isolated-demo")
         {
             using var fixture=JsonDocument.Parse(File.ReadAllBytes(args[1]));var root=fixture.RootElement;
@@ -26,7 +41,7 @@ public static class Program
             window.ConnectionProvider=_=>Task.FromResult(connection);
             window.Title="HostsGuardian – IZOLÁLT Domain Block List demó";
         }
-        if(verification!=null)window.Loaded+=async(_,_)=>{try{if(args[0]=="--verify-block-list-restart")await window.RunBlockListRestartCheck(args[1],verification);else await window.RunIntegratedChecks(args[1],verification);}catch(Exception ex){Directory.CreateDirectory(verification);File.WriteAllText(Path.Combine(verification,"failure.txt"),ex.GetType().Name+": "+ex.Message);Environment.ExitCode=1;}finally{window.Close();}};
+        if(verification!=null)window.Loaded+=async(_,_)=>{try{if(args[0]=="--verify-block-list-restart")await window.RunBlockListRestartCheck(args[1],verification);else await window.RunIntegratedChecks(args[1],verification);}catch(Exception ex){Directory.CreateDirectory(verification);File.WriteAllText(Path.Combine(verification,"failure.txt"),ex.ToString());Environment.ExitCode=1;}finally{window.Close();}};
         app.Run(window);
     }
 
@@ -36,6 +51,22 @@ public static class Ui
 {
     public static SolidColorBrush Brush(string hex)=>Theme.Brush(hex);
     public static TextBlock Text(string value,double size=15,string color="#F2F6FC",bool bold=false)=>new(){Text=Loc.T(value),FontSize=size,Foreground=Brush(color),FontWeight=bold?FontWeights.SemiBold:FontWeights.Normal,LineHeight=size*1.4,Margin=new Thickness(0,0,0,6)};
+    public static TextBlock Prose(string value, bool muted = false)
+    {
+        var block = new TextBlock { Text = Loc.T(value) };
+        block.SetResourceReference(FrameworkElement.StyleProperty, "HgProse");
+        if (muted)
+            block.SetResourceReference(TextBlock.ForegroundProperty, "CB6C6DA");
+        return block;
+    }
+
+    public static TextBlock SectionHeading(string value)
+    {
+        var block = new TextBlock { Text = Loc.T(value) };
+        block.SetResourceReference(FrameworkElement.StyleProperty, "HgSectionHeading");
+        return block;
+    }
+
     public static Button Button(string text,Action action,string id)
     {
         var b=new Button{Content=Loc.T(text)};AutomationProperties.SetName(b,Loc.T(text));AutomationProperties.SetAutomationId(b,id);b.Click+=(_,_)=>action();return b;
@@ -63,9 +94,9 @@ public sealed partial class PrototypeWindow:Window
     readonly TextBlock headerTitle=Ui.Text("Áttekintés",18,bold:true);
     readonly TextBlock status=Ui.Text("",12,"#B6C6DA");
     readonly TextBlock detailTitle=Ui.Text("",21,bold:true);
-    readonly TextBlock detailFinding=Ui.Text("",15,"#B6C6DA");
-    readonly TextBlock detailEvidence=Ui.Text("",14,"#B6C6DA");
-    readonly TextBlock detailNext=Ui.Text("",14);
+    readonly TextBlock detailFinding=Ui.Prose("", muted:true);
+    readonly TextBlock detailEvidence=Ui.Prose("", muted:true);
+    readonly TextBlock detailNext=Ui.Prose("");
     readonly Button scenarioButton;
     public Button DetailsButton {get;}
     public Button CloseButton {get;}
@@ -101,7 +132,7 @@ public sealed partial class PrototypeWindow:Window
         navigationBorder=new Border{Background=Ui.Brush("#101C2E"),Padding=new Thickness(12,20,12,12)};
         navigation.Children.Add(new CoreVisual{Width=60,Height=52,Minimal=true,HorizontalAlignment=HorizontalAlignment.Left});navigation.Children.Add(Ui.Text("HostsGuardian",20,"#E7F6FF",true));navigation.Children.Add(Ui.Text("CONTROL CENTER",12,"#B6C6DA"));
         var spacer=new Border{Height=22};navigation.Children.Add(spacer);
-        foreach(var (name,glyph) in new[]{("Áttekintés","⌂"),("Eszközök","▣"),("Domainek és policy","≡"),("Tevékenység","◷"),("Security Insights","◇"),("Diagnosztika","⌁"),("Beállítások","⚙")})
+        foreach(var (name,glyph) in new[]{("Áttekintés","⌂"),("Eszközök","▣"),("Hálózati infrastruktúra","⌁"),("Domainek és policy","≡"),("Tevékenység","◷"),("Security Insights","◇"),("Diagnosztika","⌁"),("Beállítások","⚙")})
         {
             var row=new StackPanel{Orientation=Orientation.Horizontal};var icon=Ui.Text(glyph,18,"#9AC5FF");icon.Width=26;icon.Margin=new Thickness(0);row.Children.Add(icon);var text=Ui.Text(name,14);text.Margin=new Thickness(8,0,0,0);text.VerticalAlignment=VerticalAlignment.Center;row.Children.Add(text);
             var b=Ui.Button(name,()=>Navigate(name),"Nav"+navigationButtons.Count);b.Style=(Style)Application.Current.FindResource("NavButton");b.Content=row;b.Margin=new Thickness(0,0,0,5);navigationButtons[name]=b;navigation.Children.Add(b);

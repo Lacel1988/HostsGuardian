@@ -104,9 +104,10 @@ try
         passiveRefresh:passiveL2Enabled?passiveL2!.RefreshAsync:null);
     var monitor = monitorPath == null ? null : new LocalMonitorStatusPublisher(dns.RuntimeStatus, monitorPath,()=>dns.PolicyState.GetSnapshot().Policy ?? HostsGuardian.Core.Models.FullDnsPolicy.Empty,()=>dns.RequestProcessor.Bindings.Read(),activeProducer is null?null:()=>activeProducer.Health with{PassiveDnsL2State=passiveL2Enabled?passiveL2!.State:"Disabled",PassiveDnsL2Reason=passiveL2Enabled?passiveL2!.Reason:"Receive-only evidence not enabled",CaptureInstance=passiveL2Enabled?passiveL2!.CaptureInstance:null,InterfaceGeneration=passiveL2Enabled?passiveL2!.InterfaceGeneration:0});
     var monitoring = monitor?.RunAsync(shutdown.Token) ?? Task.CompletedTask;
+    var intermediaryObservation = api.Infrastructure.MonitorAsync(dns.RequestProcessor.Bindings, shutdown.Token);
     var bindingRefresh=Task.Run(()=>activeProducer is null?(passiveL2Enabled?Task.CompletedTask:bindingProducer.RunAsync(shutdown.Token)):activeProducer.RunAsync(shutdown.Token));
     try { return await new EngineLifetime(api, dns).RunAsync(shutdown.Token); }
-    finally { shutdown.Cancel(); await monitoring; await bindingRefresh; }
+    finally { shutdown.Cancel(); await monitoring; await bindingRefresh; await intermediaryObservation; }
 }
 catch (Exception)
 {

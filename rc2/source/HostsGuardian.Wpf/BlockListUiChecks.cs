@@ -17,11 +17,22 @@ public sealed partial class PrototypeWindow
         if (!System.Net.IPAddress.IsLoopback(System.Net.IPAddress.Parse(new Uri(config.Origin).Host))) throw new InvalidOperationException("Loopback fixture only");
         ConnectionProvider = _ => Task.FromResult(new LabConnection(config, root.GetProperty("credentialDirectory").GetString()!));
         SetReducedMotion(true); await LoginToEngine("admin", root.GetProperty("password").GetString()!);
-        var deadline = DateTime.UtcNow.AddSeconds(10); while ((!DashboardVisible || StartupVisible) && DateTime.UtcNow < deadline) await Task.Delay(50);
+        if (!BackendSessionActive || !DashboardVisible)
+            throw new InvalidOperationException("Restart check could not open the authenticated dashboard: " + LastMessage);
         Navigate("Domainek és policy");
-        while (!Descendants(Surface).OfType<ToggleButton>().Any(b => AutomationProperties.GetAutomationId(b) == "ToggleBlock_saved-off.invalid") && DateTime.UtcNow < deadline) await Task.Delay(50);
-        var row = Descendants(Surface).OfType<ToggleButton>().Single(b => AutomationProperties.GetAutomationId(b) == "ToggleBlock_saved-off.invalid");
-        if (row.IsChecked != false || !row.IsEnabled) throw new InvalidOperationException("Disabled entry lost after process restart");
+        var deadline = DateTime.UtcNow.AddSeconds(15);
+        ToggleButton? row;
+        do
+        {
+            row = Descendants(Surface).OfType<ToggleButton>().FirstOrDefault(b =>
+                AutomationProperties.GetAutomationId(b) == "ToggleBlock_saved-off.invalid");
+            if (row?.IsEnabled == true) break;
+            await Task.Delay(50);
+        } while (DateTime.UtcNow < deadline);
+        if (row is not { IsChecked: false, IsEnabled: true })
+            throw new InvalidOperationException("Disabled entry unavailable after process restart: " +
+                Descendants(Surface).OfType<TextBlock>().FirstOrDefault(t =>
+                    AutomationProperties.GetAutomationId(t) == "BlockListFeedback")?.Text);
         Directory.CreateDirectory(output); File.WriteAllText(Path.Combine(output, "wpf-process-restart.json"), JsonSerializer.Serialize(new { pass = true, source = "New WPF process; same isolated HTTPS Engine", disabledEntryRetained = true }));
     }
     internal async Task RunBlockListUiChecks(string output, Action<string, bool> check)
@@ -57,11 +68,14 @@ public sealed partial class PrototypeWindow
         ChangeTheme(true); await Fresh(); Capture("block-list-light.png");
         var search = Find<TextBox>("BlockListSearch")!; search.Text = "saved-off";
         check("WPF search filters rows", Find<ToggleButton>("ToggleBlock_list.invalid") == null && Find<ToggleButton>("ToggleBlock_saved-off.invalid") != null); search.Text = "";
-        Find<ComboBox>("BlockListScope")!.SelectedIndex = 1; await Fresh();
+        var scopePicker = Find<ComboBox>("BlockListScope")!;
+        var assigned = scopePicker.Items.Cast<KeyValuePair<Guid?, string>>().Single(s => s.Value == "Assigned device");
+        scopePicker.SelectedItem = assigned;
+        await Fresh();
         check("WPF global inherited block is red while own switch off", Text("Globálisan tiltva") && Find<ToggleButton>("ToggleBlock_list.invalid")?.IsChecked == false);
         await Add("device-only.invalid");
-        var p = (await Policy()).GetProperty("policy"); var first = p.GetProperty("devices")[0].GetProperty("deviceId").GetGuid();
-        check("WPF device rule targets selected DeviceId", p.GetProperty("overrides").EnumerateArray().Any(r => r.GetProperty("domain").GetString() == "device-only.invalid" && r.GetProperty("deviceId").GetGuid() == first));
+        var p = (await Policy()).GetProperty("policy");
+        check("WPF device rule targets selected DeviceId", p.GetProperty("overrides").EnumerateArray().Any(r => r.GetProperty("domain").GetString() == "device-only.invalid" && r.GetProperty("deviceId").GetGuid() == assigned.Key));
         check("WPF does not claim live device enforcement", Text("DNS-hatás: nem igazolt"));
         ChangeTheme(false); await Fresh(); Capture("block-list-device.png");
         Width = 1100; Height = 700; await Task.Delay(150); Capture("block-list-compact.png");
@@ -79,8 +93,12 @@ public sealed partial class PrototypeWindow
         Find<Button>("RefreshBlockList")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Fresh();
         check("WPF refresh recovers authoritative state", Text("Globálisan tiltva"));
         Find<ToggleButton>("ToggleBlock_list.invalid")!.Focus();
+        var focusBefore=new { active=IsActive,focused=Find<ToggleButton>("ToggleBlock_list.invalid")!.IsKeyboardFocused };
         read = await Policy(); await userSession!.Call("/v1/access/global-rule", new { expectedInstanceId = read.GetProperty("instanceId").GetString(), expectedRevision = read.GetProperty("revision").GetInt64(), domain = "auto-ui.invalid", blocked = true });
         await Wait(() => Find<ToggleButton>("ToggleBlock_auto-ui.invalid") != null, 30);
+        File.WriteAllText(Path.Combine(output,"focus-diagnostic.json"),JsonSerializer.Serialize(new {before=focusBefore,active=IsActive,
+            focused=Find<ToggleButton>("ToggleBlock_list.invalid")!.IsKeyboardFocused,
+            actual=System.Windows.Input.Keyboard.FocusedElement is FrameworkElement focusedElement ? AutomationProperties.GetAutomationId(focusedElement) : null}));
         check("WPF automatic readback retains keyboard focus", Find<ToggleButton>("ToggleBlock_list.invalid")?.IsKeyboardFocused == true);
         var bindings = (await userSession!.Call("/v2/bindings"))!.Value;
         await userSession.Call("/v2/bindings/replace", new { expectedGeneration = bindings.GetProperty("generation").GetInt64(), observations = Array.Empty<object>() });

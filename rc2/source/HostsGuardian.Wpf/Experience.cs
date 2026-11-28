@@ -33,22 +33,30 @@ public sealed partial class PrototypeWindow
     int retentionHours=72,retentionMB=50;
     readonly string demoPreferences=Path.Combine(AppContext.BaseDirectory,"uat-ui-preferences.json");
     public bool MotionEnabled=>animations&&SystemParameters.ClientAreaAnimation&&!CoreVisual.ReducedMotion;
-    void InitializeExperience()
+    void InitializeAppearancePreferences()
     {
         try{if(savePlacement&&File.Exists(demoPreferences)){var p=JsonSerializer.Deserialize<DemoPreferences>(File.ReadAllText(demoPreferences));if(p!=null){Theme.Apply(p.Light);Loc.English=p.English;animations=p.Animations;}}}catch(Exception e)when(e is IOException or JsonException or UnauthorizedAccessException){}
         CoreVisual.ReducedMotion=!animations||!SystemParameters.ClientAreaAnimation;
         ApplyTheme();
-        ShowLogin(false);
+        SystemParameters.StaticPropertyChanged+=OnSystemMotionChanged;
+        Closed+=(_,_)=>SystemParameters.StaticPropertyChanged-=OnSystemMotionChanged;
+    }
+    void InitializeExperience()
+    {
+        InitializeAppearancePreferences();
+        RefreshLanguage();
         PreviewMouseDown+=(_,_)=>lastInput=DateTime.Now;PreviewKeyDown+=(_,_)=>lastInput=DateTime.Now;
         sessionTimer.Tick+=(_,_)=>EvaluateSession(SessionClock());
         sessionTimer.Start();Closed+=(_,_)=>sessionTimer.Stop();
         bool wasCompact=Compact;Surface.SizeChanged+=(_,_)=>{if(wasCompact!=Compact){wasCompact=Compact;if(loginOverlay!=null)ShowLogin(SessionState=="Locked");}};
         PreviewKeyDown+=(_,e)=>{if(e.Key==Key.Escape&&editorOverlay!=null){CloseModal();e.Handled=true;}};
-        SystemParameters.StaticPropertyChanged+=OnSystemMotionChanged;Closed+=(_,_)=>SystemParameters.StaticPropertyChanged-=OnSystemMotionChanged;
     }
     void OnSystemMotionChanged(object? sender,System.ComponentModel.PropertyChangedEventArgs e){if(e.PropertyName==nameof(SystemParameters.ClientAreaAnimation))SetReducedMotion(!animations||!SystemParameters.ClientAreaAnimation);}
     record DemoPreferences(bool Light,bool English,bool Animations);
     void SaveDemoPreferences(){try{File.WriteAllText(demoPreferences,JsonSerializer.Serialize(new DemoPreferences(Theme.Light,Loc.English,animations)));}catch(Exception e)when(e is IOException or UnauthorizedAccessException){LastMessage=e.Message;}}
+    CheckBox AnimationPreference()=>Check(
+        Loc.Pick("Finom felületi animációk engedélyezése","Enable subtle interface animations"),
+        animations,value=>{animations=value;SetReducedMotion(!value);SaveDemoPreferences();},"Animations");
     void ApplyTheme()
     {
         Surface.Background=new RadialGradientBrush(Ui.Brush("#15314E").Color,Ui.Brush("#080F1D").Color){Center=new Point(.8,.06),GradientOrigin=new Point(.8,.06),RadiusX=.9,RadiusY=.9};
@@ -121,6 +129,7 @@ public sealed partial class PrototypeWindow
             case "Domainek és policy":PoliciesPage();break;
             case "Tevékenység":ActivityPage();break;
             case "Security Insights":InsightsPage();break;
+            case "Hálózati infrastruktúra":page.Children.Add(Ui.Prose(Loc.Pick("Az infrastruktúra megjelenítéséhez csatlakozz az Engine-hez.", "Connect to the Engine to see network infrastructure.")));break;
             case "Diagnosztika":DiagnosticsPage();break;
             case "Beállítások":SettingsPage();break;
         }
@@ -251,7 +260,7 @@ public sealed partial class PrototypeWindow
         var content=Ui.Stack(Ui.Text(SettingsTab,21,bold:true));
         switch(SettingsTab)
         {
-            case "Megjelenés":content.Children.Add(Actions(("Sötét",()=>ChangeTheme(false),"ThemeDark"),("Világos",()=>ChangeTheme(true),"ThemeLight")));content.Children.Add(Ui.Text("Security Core "+(Theme.Light?"Light":"Dark"),18));content.Children.Add(Check("Finom felületi animációk engedélyezése",animations&&!CoreVisual.ReducedMotion,v=>{animations=v;SetReducedMotion(!v||!SystemParameters.ClientAreaAnimation);SaveDemoPreferences();},"Animations"));content.Children.Add(Ui.Text(Loc.Pick("Az operációs rendszer csökkentett mozgását tiszteletben tartjuk.","The operating system reduced-motion preference is respected."),14,"#B6C6DA"));break;
+            case "Megjelenés":content.Children.Add(Actions(("Sötét",()=>ChangeTheme(false),"ThemeDark"),("Világos",()=>ChangeTheme(true),"ThemeLight")));content.Children.Add(Ui.Text("Security Core "+(Theme.Light?"Light":"Dark"),18));content.Children.Add(AnimationPreference());content.Children.Add(Ui.Text(Loc.Pick("Az operációs rendszer csökkentett mozgását tiszteletben tartjuk.","The operating system reduced-motion preference is respected."),14,"#B6C6DA"));break;
             case "Nyelv":content.Children.Add(Actions(("Magyar",()=>ChangeLanguage(false),"LanguageHu"),("English",()=>ChangeLanguage(true),"LanguageEn"),("Rendszernyelv követése",()=>ChangeLanguage(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName!="hu"),"LanguageSystem")));content.Children.Add(Ui.Text(Loc.Pick("A szabad szöveges fixture-nevek eredeti nyelven maradhatnak.","Free-text fixture names may retain their original language."),14,"#B6C6DA"));break;
             case "Biztonság és hozzáférés":
                 content.Children.Add(Ui.Text(Loc.Pick("Módosítások védelme: fixture-szerepkör ellenőrzés. Nem valódi biztonsági határ.","Change protection: fixture-role checks. Not a real security boundary.")));

@@ -7,6 +7,7 @@ from pathlib import Path
 import os
 import shlex
 import subprocess
+import threading
 from tempfile import TemporaryDirectory, gettempdir
 import time
 import uuid
@@ -23,7 +24,7 @@ protected_git = ContextVar('protected_git', default=None)
 
 
 @contextmanager
-def locked_windows_path(path, directory=False):
+def locked_windows_path(path, directory=False, *, exclude_writers=False):
     """Keep a Windows object in place and exclude writers to an opened file."""
     import ctypes as c
     from ctypes import wintypes as w
@@ -35,8 +36,8 @@ def locked_windows_path(path, directory=False):
     close = kernel.CloseHandle
     close.argtypes = (w.HANDLE,)
     flags = 0x200000 | (0x02000000 if directory else 0)
-    handle = open_file(str(path), 1 if directory else 0x80000000,
-                       3 if directory else 1, None, 3, flags, None)
+    share = 3 if directory and not exclude_writers else 1
+    handle = open_file(str(path), 1 if directory else 0x80000000, share, None, 3, flags, None)
     if handle == c.c_void_p(-1).value:
         raise OSError(0, 'Cannot lock protected Git path', str(path), c.get_last_error())
     try:
@@ -320,7 +321,41 @@ def run_process(argv, cwd, timeout, cancel, heartbeat=None):
         return _run_process(argv, cwd, command, options, timeout, cancel, heartbeat)
 
 
-def _run_process(argv, cwd, command, options, timeout, cancel, heartbeat):
+class BoundedCapture:
+    def __init__(self, process, limit):
+        self.remaining = limit
+        self.lock = threading.Lock()
+        self.failed = threading.Event()
+        self.chunks = ([], [])
+        self.readers = [threading.Thread(target=self.read, args=(stream, chunks), daemon=True)
+                        for stream, chunks in zip((process.stdout, process.stderr), self.chunks)]
+        for reader in self.readers:
+            reader.start()
+
+    def read(self, stream, chunks):
+        try:
+            while data := stream.read(4096):
+                size = len(data.encode('utf-8'))
+                with self.lock:
+                    if size > self.remaining:
+                        self.failed.set()
+                        return
+                    chunks.append(data)
+                    self.remaining -= size
+        except (OSError, ValueError):
+            self.failed.set()
+
+    def collect(self, process, timeout):
+        end = time.monotonic() + timeout
+        for reader in self.readers:
+            reader.join(max(0, end - time.monotonic()))
+        if any(reader.is_alive() for reader in self.readers):
+            raise subprocess.TimeoutExpired(process.args, timeout)
+        return tuple(''.join(chunks) for chunks in self.chunks)
+
+
+def _run_process(argv, cwd, command, options, timeout, cancel, heartbeat, *, stop_tree=None,
+                 output_limit=None):
     start = time.monotonic()
     timeout = bounded_timeout(timeout)
     if cancel.is_set():
@@ -332,33 +367,50 @@ def _run_process(argv, cwd, command, options, timeout, cancel, heartbeat):
     except OSError as exc:
         return Result(Outcome.FAILED, None, reason=str(exc), elapsed=time.monotonic()-start,
                       failure_code='PROCESS_START_TRANSIENT' if exc.errno == errno.EAGAIN else '')
+    capture = BoundedCapture(process, output_limit) if output_limit is not None else None
+
+    def receive(wait):
+        if capture is None:
+            return process.communicate(timeout=wait)
+        process.wait(timeout=wait)
+        if stop_tree is not None:
+            stop_tree()
+        return capture.collect(process, wait)
+
     try:
         outcome = None
         while True:
             elapsed = time.monotonic()-start
             if cancel.is_set():
                 outcome = Outcome.CANCELLED
+            elif capture is not None and capture.failed.is_set():
+                outcome = Outcome.FAILED
             elif elapsed >= timeout or (active_budget.get() is not None and active_budget.get().remaining() <= 0):
                 outcome = Outcome.TIMED_OUT
             if outcome:
+                if stop_tree is not None:
+                    stop_tree()
                 process.kill()
                 try:
                     budget = active_budget.get()
-                    stdout, stderr = process.communicate(timeout=max(0, min(2, budget.remaining())) if budget else 2)
+                    stdout, stderr = receive(max(0, min(2, budget.remaining())) if budget else 2)
                 except subprocess.TimeoutExpired:
                     # A descendant may retain a pipe; do not wait without a bound.
                     process.stdout.close()
                     process.stderr.close()
                     return Result(outcome, process.returncode, elapsed=time.monotonic()-start,
                                   reason='Process stopped; descendant pipe/lifetime not proven', dispatched=True)
-                return Result(outcome, process.returncode, stdout, stderr, time.monotonic()-start,
-                              outcome.value, True)
+                reason = 'Project output limit exceeded or capture failed' if outcome == Outcome.FAILED else outcome.value
+                return Result(outcome, process.returncode, stdout, stderr, time.monotonic()-start, reason, True)
             try:
                 budget = active_budget.get()
                 wait = min(.25, max(0, timeout-elapsed))
                 if budget is not None:
                     wait = max(0, min(wait, budget.remaining()))
-                stdout, stderr = process.communicate(timeout=wait)
+                stdout, stderr = receive(wait)
+                if capture is not None and capture.failed.is_set():
+                    return Result(Outcome.FAILED, process.returncode, stdout, stderr,
+                                  time.monotonic()-start, 'Project output limit exceeded or capture failed', True)
                 result = Result(Outcome.SUCCESS if process.returncode == 0 else Outcome.FAILED,
                                 process.returncode, stdout, stderr, time.monotonic()-start,
                                 '' if process.returncode == 0 else 'Non-zero command exit', True)
@@ -374,11 +426,21 @@ def _run_process(argv, cwd, command, options, timeout, cancel, heartbeat):
                     heartbeat(elapsed)
     finally:
         # A deadline/evidence exception in a heartbeat must not orphan the child.
+        if stop_tree is not None:
+            stop_tree()
         if process.poll() is None:
             try:
                 process.kill()
             except OSError:
                 pass
+            if stop_tree is not None:
+                try:
+                    process.wait(timeout=.5)
+                except subprocess.TimeoutExpired:
+                    pass
+            process.stdout.close()
+            process.stderr.close()
+        elif capture is not None and not any(reader.is_alive() for reader in capture.readers):
             process.stdout.close()
             process.stderr.close()
 
@@ -427,7 +489,11 @@ class LocalWindowsWorker(Worker):
     def execute(self, operation, cancel, notify):
         if os.name != 'nt':
             return Result(Outcome.FAILED, None, reason='Windows worker requires Windows')
-        argv = (sys.executable, '-c', script()) if operation.argv == ('repository-snapshot',) else operation.argv
+        argv = (
+            (sys.executable, '-I', '-S', '-B', '-c', script())
+            if operation.argv == ('repository-snapshot',)
+            else operation.argv
+        )
         return run_process(argv, operation.cwd, operation.timeout, cancel,
                            lambda seconds: notify('HEARTBEAT', self.identity, {'operation': operation.name, 'elapsed': round(seconds, 2)}))
 

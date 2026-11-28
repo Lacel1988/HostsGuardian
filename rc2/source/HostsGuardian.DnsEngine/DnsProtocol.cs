@@ -233,7 +233,7 @@ public static class DnsProtocol
         return false;
     }
 
-    private static string ReadQName(byte[] msg, ref int off)
+    internal static string ReadQName(byte[] msg, ref int off, bool strictHost = false)
     {
         // No compression expected in questions for typical clients,
         // but we handle pointer just in case.
@@ -273,6 +273,11 @@ public static class DnsProtocol
             }
 
             if (len > 63 || off + len > msg.Length || sb.Length + len + 1 > 253) return "";
+            if (strictHost)
+            {
+                for (var i = off; i < off + len; i++)
+                    if (!char.IsAsciiLetterOrDigit((char)msg[i]) && msg[i] != '-') return "";
+            }
 
             if (sb.Length > 0) sb.Append('.');
             sb.Append(Encoding.ASCII.GetString(msg, off, len));

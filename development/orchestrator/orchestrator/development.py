@@ -1,18 +1,21 @@
 """Owned-worktree development recipe, introduced for HG-001."""
 import argparse
+from contextlib import ExitStack
 from dataclasses import asdict
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import signal
+import stat
 import subprocess
 import threading
 import uuid
 from .budget import bounded_timeout, checkpoint
 from .model import Task, StateMachine, TaskState, Operation, Result, Outcome
 from .ledger import Ledger
-from .workers import LocalWindowsWorker, Router, requires_approval
+from .workers import LocalWindowsWorker, Router, locked_windows_path, requires_approval
 from .recipe import guard, run_operation, ExecutionFailure
 
 
@@ -101,6 +104,131 @@ def prepare_edits(root, edits, path_validator=None):
     return prepared
 
 
+def lock_edit_parents(locks, root, path, *, create=False):
+    for parent in reversed(path.parents):
+        if create and parent != root and root in parent.parents:
+            checkpoint()
+            parent.mkdir(exist_ok=True)
+        locks.enter_context(locked_windows_path(parent, directory=True, exclude_writers=True))
+
+
+def verify_edit_handle(stream, before):
+    info = os.fstat(stream.fileno())
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        raise ValueError('Source edit requires a single-link regular file')
+    if before is not None and hashlib.sha256(stream.read()).hexdigest() != before:
+        raise ValueError('Source hash changed before writing')
+
+
+def write_edit(root, path, before, content, *, before_write=None):
+    """Write through the same opened handle used for the last before-hash check."""
+    with ExitStack() as locks:
+        if os.name == 'nt':
+            lock_edit_parents(locks, root, path, create=before is None)
+            checkpoint()
+            stream = locks.enter_context(open_windows_edit(path, create=before is None))
+        else:
+            checkpoint()
+            path.parent.mkdir(parents=True, exist_ok=True)
+            flags = os.O_RDWR | os.O_NOFOLLOW
+            if before is None:
+                flags |= os.O_CREAT | os.O_EXCL
+            stream = locks.enter_context(os.fdopen(os.open(path, flags, 0o666), 'r+b'))
+        verify_edit_handle(stream, before)
+        if before_write is not None:
+            before_write(stream)
+        if before is not None:
+            checkpoint()
+        stream.seek(0)
+        stream.write(content)
+        stream.truncate()
+        stream.flush()
+        os.fsync(stream.fileno())
+
+
+def windows_edit_identity(stream):
+    import ctypes
+    from ctypes import wintypes as w
+    import msvcrt
+    from .windows_operator import api
+
+    info = os.fstat(stream.fileno())
+    handle = msvcrt.get_osfhandle(stream.fileno())
+    descriptor = ctypes.c_void_p()
+    sddl = w.LPWSTR()
+    get_security = api('advapi32', 'GetSecurityInfo', w.DWORD, w.HANDLE, ctypes.c_int, w.DWORD,
+                       w.LPVOID, w.LPVOID, w.LPVOID, w.LPVOID, ctypes.POINTER(ctypes.c_void_p))
+    free = api('kernel32', 'LocalFree', w.LPVOID, w.LPVOID)
+    result = get_security(handle, 1, 7, None, None, None, None, ctypes.byref(descriptor))
+    if result:
+        raise ctypes.WinError(result)
+    try:
+        convert = api('advapi32', 'ConvertSecurityDescriptorToStringSecurityDescriptorW', w.BOOL,
+                      w.LPVOID, w.DWORD, w.DWORD, ctypes.POINTER(w.LPWSTR), w.LPVOID)
+        if not convert(descriptor, 1, 7, ctypes.byref(sddl), None):
+            raise ctypes.WinError(ctypes.get_last_error())
+        return {'device': info.st_dev, 'file_id': info.st_ino, 'sddl': sddl.value}
+    finally:
+        if sddl:
+            free(ctypes.cast(sddl, ctypes.c_void_p))
+        free(descriptor)
+
+
+def remove_windows_edit(root, path, before, *, identity=None):
+    import ctypes
+    from ctypes import wintypes as w
+    import msvcrt
+    from .windows_operator import api, checked
+
+    with ExitStack() as locks:
+        lock_edit_parents(locks, root, path)
+        stream = locks.enter_context(open_windows_edit(path, create=False, delete=True))
+        verify_edit_handle(stream, before)
+        if identity is not None and windows_edit_identity(stream) != identity:
+            raise ValueError('Interrupted edit target identity or ACL changed')
+        checkpoint()
+        disposition = w.BOOL(True)
+        checked(api('kernel32', 'SetFileInformationByHandle', w.BOOL,
+                    w.HANDLE, ctypes.c_int, w.LPVOID, w.DWORD)(
+                        msvcrt.get_osfhandle(stream.fileno()), 4, ctypes.byref(disposition),
+                        ctypes.sizeof(disposition)))
+
+
+def assert_windows_edit_identity(root, path, before, identity):
+    with ExitStack() as locks:
+        lock_edit_parents(locks, root, path)
+        stream = locks.enter_context(open_windows_edit(path, create=False))
+        verify_edit_handle(stream, before)
+        if windows_edit_identity(stream) != identity:
+            raise ValueError('Recovery file identity or ACL changed')
+
+
+def open_windows_edit(path, *, create, delete=False):
+    import ctypes
+    from ctypes import wintypes as w
+    import msvcrt
+    from .windows_operator import api, close
+
+    open_file = api('kernel32', 'CreateFileW', w.HANDLE, w.LPCWSTR, w.DWORD, w.DWORD,
+                    w.LPVOID, w.DWORD, w.DWORD, w.HANDLE)
+    access = 0xc0000000 | (0x10000 if delete else 0)
+    handle = open_file(str(path), access, 1, None, 1 if create else 3, 0x200080, None)
+    if handle == ctypes.c_void_p(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        if getattr(path.lstat(), 'st_file_attributes', 0) & 0x400:
+            raise ValueError('Reparse point found at source edit target')
+        fd = msvcrt.open_osfhandle(handle, os.O_RDWR | os.O_BINARY)
+    except BaseException:
+        close(handle)
+        raise
+    try:
+        return os.fdopen(fd, 'r+b')
+    except BaseException:
+        os.close(fd)
+        raise
+
+
 class DevelopmentWindowsWorker(LocalWindowsWorker):
     def __init__(self, identity, root):
         super().__init__(identity, ['windows-development'])
@@ -141,15 +269,25 @@ class DevelopmentWindowsWorker(LocalWindowsWorker):
 
     def _execute_edits(self, operation, cancel, notify):
         # Internal edit primitive; managed callers must enter through run().
+        from .governance import scoped_path
+
         edits = json.loads(Path(operation.argv[1]).read_text(encoding='utf-8'))
-        prepared = prepare_edits(self.root, edits)
+        prepared = prepare_edits(self.root, edits, scoped_path)
         if cancel.is_set():
             return Result(Outcome.CANCELLED,None,reason='Cancelled before source write')
-        for path,content in prepared:
+        for edit, (path, content) in zip(edits, prepared, strict=True):
             checkpoint()
-            path.parent.mkdir(parents=True, exist_ok=True)
-            checkpoint()
-            path.write_bytes(content)
+            if scoped_path(self.root, edit['path']) != path:
+                raise ValueError('Edit target changed before writing')
+            evidence = getattr(self, 'run_evidence', None)
+            if os.name == 'nt' and evidence is not None:
+                from .recovery import record_edit_intent
+
+                name = path.relative_to(self.root).as_posix()
+                write_edit(self.root, path, edit['before_sha256'], content,
+                           before_write=lambda stream: record_edit_intent(evidence, name, stream, content))
+            else:
+                write_edit(self.root, path, edit['before_sha256'], content)
             checkpoint()
         return Result(Outcome.SUCCESS,0,json.dumps({'edited':[str(p.relative_to(self.root)) for p,_ in prepared]}),dispatched=True)
 

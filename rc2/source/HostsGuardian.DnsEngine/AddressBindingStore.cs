@@ -11,7 +11,15 @@ public sealed class AddressBindingStore
     private static Snapshot Create(BindingRead value,Func<bool>? validity=null) => new(value,
         value.Observations.GroupBy(b=>(b.Address,b.NetworkScope)).ToImmutableDictionary(g=>g.Key,g=>g.ToImmutableArray()),validity);
     private Snapshot _snapshot = Create(new(0, []));
+    private ImmutableHashSet<string> _sharedSources = ImmutableHashSet<string>.Empty;
     private readonly object _gate = new();
+    internal void SetSharedSources(IEnumerable<string> addresses) =>
+        Volatile.Write(ref _sharedSources, addresses.ToImmutableHashSet(StringComparer.Ordinal));
+    internal string[] SharedSources() => Volatile.Read(ref _sharedSources).Order(StringComparer.Ordinal).ToArray();
+
+    internal DnsRequestContext MarkSharedSource(DnsRequestContext context) =>
+        !context.IsSharedSource && Volatile.Read(ref _sharedSources).Contains(context.SourceAddress)
+            ? context with { IsSharedSource = true } : context;
     public BindingRead Read() {
         var snapshot=Volatile.Read(ref _snapshot);
         return snapshot.Validity is null || snapshot.Validity() ? snapshot.Value : new(snapshot.Value.Generation,[]);
@@ -54,6 +62,7 @@ public sealed class AddressBindingStore
     public static (Guid? DeviceId, string State) Resolve(BindingRead bindings, FullDnsPolicy policy,
         DnsRequestContext context, DateTimeOffset now)
     {
+        if (context.IsSharedSource) return (null, "SharedInfrastructureSource");
         if (!IPAddress.TryParse(context.SourceAddress, out var address) || address.AddressFamily != AddressFamily.InterNetwork)
             return (null, "UnsupportedAddressFamily");
         var observations = bindings.Observations.Where(b => b.Address == context.SourceAddress && b.NetworkScope == context.NetworkScope).ToArray();

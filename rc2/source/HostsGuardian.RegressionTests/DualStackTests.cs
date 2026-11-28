@@ -13,7 +13,6 @@ internal static class DualStackTests
         foreach(var label in name.Split('.')) {data.Add((byte)label.Length);data.AddRange(Encoding.ASCII.GetBytes(label));}
         data.AddRange(new byte[]{0,0,1,0,1});return data.ToArray();
     }
-    static int Port() { var socket=new TcpListener(IPAddress.Loopback,0);socket.Start();var port=((IPEndPoint)socket.LocalEndpoint).Port;socket.Stop();return port; }
     static async Task<byte[]> Exchange(int port,IPAddress address,bool tcp,string name,CancellationToken token)
     {
         var query=Query(name);
@@ -50,7 +49,7 @@ internal static class DualStackTests
             Check(Socket.OSSupportsIPv6,"IPv6 required for this worker acceptance; rerun on capable worker");
             using var upstream=new UdpClient(new IPEndPoint(IPAddress.Loopback,0));using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(15));
             var answer=Task.Run(async()=> {try {while(true) {var packet=await upstream.ReceiveAsync(deadline.Token);DnsProtocol.TryParseQuestion(packet.Buffer,out var question);var reply=DnsProtocol.BuildBlockedResponse(packet.Buffer,question,IPAddress.Parse("192.0.2.42"));await upstream.SendAsync(reply,packet.RemoteEndPoint,deadline.Token);}}catch(OperationCanceledException) {} });
-            var settings=EngineSettings.FromConfig(new EngineConfig{DnsListenPort=Port(),UpstreamDnsIpv4="127.0.0.1",UpstreamDnsPort=((IPEndPoint)upstream.Client.LocalEndPoint!).Port,PolicyFilePath=Path.Combine(directory,"dual-policy.json")});
+            var settings=EngineSettings.FromConfig(new EngineConfig{DnsListenPort=FixturePorts.Dns(),UpstreamDnsIpv4="127.0.0.1",UpstreamDnsPort=((IPEndPoint)upstream.Client.LocalEndPoint!).Port,PolicyFilePath=Path.Combine(directory,"dual-policy.json")});
             for(var restart=0;restart<2;restart++)
             {
                 var rules=new RuleStore("dual-"+restart);await using var udp=new DnsProxyServer(rules,settings);await using var tcp=new TcpDnsServer(settings,udp.RequestProcessor,udp.RuntimeStatus);
@@ -74,7 +73,7 @@ internal static class DualStackTests
         });
         await asyncTest("IPv4-only configured compatibility retains both transports",async()=>
         {
-            var settings=EngineSettings.FromConfig(new EngineConfig {DnsListenPort=Port(),EnableIpv6Dns=false});
+            var settings=EngineSettings.FromConfig(new EngineConfig {DnsListenPort=FixturePorts.Dns(ipv6:false),EnableIpv6Dns=false});
             var rules=new RuleStore("ipv4-only");rules.SetBlockedDomains(["blocked.invalid"]);
             await using var udp=new DnsProxyServer(rules,settings);udp.PolicyState.Publish(new("Restored",true,1,1,false,"",""));
             await using var tcp=new TcpDnsServer(settings,udp.RequestProcessor,udp.RuntimeStatus);await udp.StartAsync();await tcp.StartAsync();

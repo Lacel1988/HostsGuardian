@@ -44,7 +44,7 @@ internal static class Phase5DTests
         {
             Config = new EngineConfig
             {
-                ApiBindIp = "127.0.0.1", ApiPort = Port(), DnsListenPort = Port(),
+                ApiBindIp = "127.0.0.1", ApiPort = Port(), DnsListenPort = FixturePorts.Dns(),
                 UpstreamDnsIpv4 = "127.0.0.1", UpstreamDnsPort = ((IPEndPoint)Upstream.Client.LocalEndPoint!).Port,
                 UpstreamTimeoutMs = 50, UpstreamRetryCount = 0,
                 PolicyFilePath = Path.Combine(directory, "phase5d-" + Guid.NewGuid().ToString("N"), "policy.json"),

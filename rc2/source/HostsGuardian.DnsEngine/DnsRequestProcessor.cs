@@ -34,6 +34,7 @@ public sealed class DnsRequestProcessor
 
     public string ObserveDevice(DnsRequestContext context, string kind)
     {
+        context = Bindings.MarkSharedSource(context);
         var policy = _policyState.GetSnapshot().Policy ?? HostsGuardian.Core.Models.FullDnsPolicy.Empty;
         var identity = AddressBindingStore.Resolve(Bindings.ReadFor(context), policy, context, DateTimeOffset.UtcNow);
         return Telemetry.Devices.Record(context, identity.DeviceId, identity.State, kind, DateTimeOffset.UtcNow);
@@ -42,6 +43,7 @@ public sealed class DnsRequestProcessor
     { var key=ObserveDevice(context,"Received"); Telemetry.Devices.Outcome(key,"Dropped",DateTimeOffset.UtcNow); }
     public async Task<byte[]?> ProcessReceivedAsync(byte[] request, DnsRequestContext context, CancellationToken cancellationToken)
     {
+        context = Bindings.MarkSharedSource(context);
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         Telemetry.Enter(context.Transport);
         var deviceKey = "";
@@ -54,8 +56,9 @@ public sealed class DnsRequestProcessor
             { deviceKey = ObserveDevice(context,"Received"); Telemetry.Cancelled(); Telemetry.Devices.Outcome(deviceKey,"Cancelled",DateTimeOffset.UtcNow); return null; }
         var initialPolicy = _policyState.GetSnapshot().Policy ?? HostsGuardian.Core.Models.FullDnsPolicy.Empty;
         var initialIdentity = AddressBindingStore.Resolve(Bindings.ReadFor(context), initialPolicy, context, DateTimeOffset.UtcNow);
-        if (initialIdentity.DeviceId is null && BindingRefresh is not null)
+        if (!context.IsSharedSource && initialIdentity.DeviceId is null && BindingRefresh is not null)
             await BindingRefresh.EnsureAsync(context, cancellationToken);
+        context = Bindings.MarkSharedSource(context);
         // Read policy and identity again after the await: CAS/registration changes must not use old state.
         var policy = _policyState.GetSnapshot();
         var fullPolicy = policy.Policy ?? HostsGuardian.Core.Models.FullDnsPolicy.Empty with

@@ -271,6 +271,7 @@ function Apply-Rows($rows,$dir,[scriptblock]$verify,[int]$failAfter=0,[switch]$L
  try{
   if($runtime){
    Assert-RuntimeTransaction $runtime $true
+   if($runtime.ContainsKey('backup')){[IO.Directory]::Move($runtime.target,$runtime.backup)}
    [IO.Directory]::Move($runtime.stage,$runtime.target)
    Assert-RuntimeTransaction $runtime $false
   }
@@ -288,11 +289,9 @@ function Apply-Rows($rows,$dir,[scriptblock]$verify,[int]$failAfter=0,[switch]$L
   Save-Json (Join-Path $dir 'completed.json') @{state='MIGRATION_APPLIED';acceptance='PENDING'}
  }catch{
   if(-not $LeavePartial){
-   if($runtime){Assert-RuntimeTransaction $runtime $false}
+   if($runtime){$null=Get-RuntimeTransactionState $runtime}
    Restore-Rows $rows $dir
-   if($runtime -and (Test-Path -LiteralPath $runtime.target)){
-    [IO.Directory]::Move($runtime.target,$runtime.stage)
-   }
+   if($runtime){Restore-RuntimeDirectories $runtime}
    Save-Json (Join-Path $dir 'rolled-back.json') @{state='RESTORED'}
   }
   throw
@@ -320,21 +319,68 @@ function Get-RuntimeTreeIdentity($root){
  [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
 }
 
-function Assert-RuntimeTransaction($runtime,[bool]$initial){
+function Get-RuntimeTransactionState($runtime){
  Check-Path $runtime.stage
  Check-Path $runtime.target
  $staged=Test-Path -LiteralPath $runtime.stage
  $installed=Test-Path -LiteralPath $runtime.target
- if($staged -eq $installed -or ($initial -and -not $staged)){throw 'Ambiguous or occupied runtime destination'}
- $present=if($staged){$runtime.stage}else{$runtime.target}
- if((Get-RuntimeTreeIdentity $present) -cne $runtime.tree_sha256){throw 'Runtime tree differs from journal'}
+ if(-not $runtime.ContainsKey('backup')){
+  if($staged -eq $installed){throw 'Ambiguous or occupied runtime destination'}
+  $present=if($staged){$runtime.stage}else{$runtime.target}
+  if((Get-RuntimeTreeIdentity $present) -cne $runtime.tree_sha256){throw 'Runtime tree differs from journal'}
+  if($staged){return 'staged'}
+  return 'installed'
+ }
+ Check-Path $runtime.backup
+ $paths=@($runtime.stage,$runtime.target,$runtime.backup)
+ $parent=[IO.Path]::GetDirectoryName($runtime.target)
+ if(@($paths | Sort-Object -Unique).Count -ne 3 -or
+    @($paths | Where-Object {
+     -not [IO.Path]::IsPathFullyQualified($_) -or $_ -cne [IO.Path]::GetFullPath($_) -or
+     [IO.Path]::GetDirectoryName($_) -ine $parent
+    }).Count -or $runtime.before_tree_sha256 -cnotmatch '^[0-9a-f]{64}$'){
+  throw 'Invalid runtime replacement paths or old tree pin'
+ }
+ $backedUp=Test-Path -LiteralPath $runtime.backup
+ if($staged -and $installed -and -not $backedUp){
+  $state='staged'; $old=$runtime.target; $new=$runtime.stage
+ }elseif($staged -and -not $installed -and $backedUp){
+  $state='between-renames'; $old=$runtime.backup; $new=$runtime.stage
+ }elseif(-not $staged -and $installed -and $backedUp){
+  $state='installed'; $old=$runtime.backup; $new=$runtime.target
+ }else{
+  throw 'Ambiguous runtime replacement state'
+ }
+ if((Get-RuntimeTreeIdentity $old) -cne $runtime.before_tree_sha256 -or
+    (Get-RuntimeTreeIdentity $new) -cne $runtime.tree_sha256){
+  throw 'Runtime tree differs from journal'
+ }
+ $state
+}
+
+function Assert-RuntimeTransaction($runtime,[bool]$initial){
+ $expected=if($initial){'staged'}else{'installed'}
+ if((Get-RuntimeTransactionState $runtime) -cne $expected){throw 'Unexpected runtime transaction phase'}
+}
+
+function Restore-RuntimeDirectories($runtime){
+ $state=Get-RuntimeTransactionState $runtime
+ if($state -ceq 'installed'){[IO.Directory]::Move($runtime.target,$runtime.stage)}
+ if($runtime.ContainsKey('backup') -and $state -cne 'staged'){
+  [IO.Directory]::Move($runtime.backup,$runtime.target)
+ }
+ Assert-RuntimeTransaction $runtime $true
 }
 
 function Restore-RuntimeTransaction($journal,$pin,$expectedRuntime,$expectedRows,$dir,[scriptblock]$confirm){
  $record=Read-PinnedText $journal $pin | ConvertFrom-Json -AsHashtable
- if($record.runtime.Count -ne $expectedRuntime.Count){throw 'Runtime journal binding differs'}
- foreach($key in $expectedRuntime.Keys){
-  if($record.runtime[$key] -cne $expectedRuntime[$key]){throw "Runtime journal binding differs: $key"}
+ $savedRuntime=$record['runtime']
+ if(($null -eq $savedRuntime) -ne ($null -eq $expectedRuntime)){throw 'Runtime journal binding differs'}
+ if($expectedRuntime){
+  if($savedRuntime.Count -ne $expectedRuntime.Count){throw 'Runtime journal binding differs'}
+  foreach($key in $expectedRuntime.Keys){
+   if($savedRuntime[$key] -cne $expectedRuntime[$key]){throw "Runtime journal binding differs: $key"}
+  }
  }
  if(@($record.rows).Count -ne 2 -or @($expectedRows).Count -ne 2){throw 'Policy journal row count differs'}
  for($i=0;$i -lt 2;$i++){
@@ -343,13 +389,10 @@ function Restore-RuntimeTransaction($journal,$pin,$expectedRuntime,$expectedRows
    if($entry[$key] -cne $expectedRows[$i].$key){throw "Policy journal binding differs: $key"}
   }
  }
- Assert-RuntimeTransaction $expectedRuntime $false
+ if($expectedRuntime){$null=Get-RuntimeTransactionState $expectedRuntime}
  Assert-Rows $expectedRows $false
  & $confirm
- Assert-RuntimeTransaction $expectedRuntime $false
+ if($expectedRuntime){$null=Get-RuntimeTransactionState $expectedRuntime}
  Restore-Rows $expectedRows $dir
- if(Test-Path -LiteralPath $expectedRuntime.target){
-  [IO.Directory]::Move($expectedRuntime.target,$expectedRuntime.stage)
- }
- Assert-RuntimeTransaction $expectedRuntime $true
+ if($expectedRuntime){Restore-RuntimeDirectories $expectedRuntime}
 }

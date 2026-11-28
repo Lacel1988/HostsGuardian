@@ -116,7 +116,7 @@ def verify_human_acceptance(directory, expected_certificate=None, record_path=No
                 'g3_budget_reopened': False, 'human_identity_authentication': 'NOT_PROVIDED'}
 
 
-def issue_interactive_acceptance(directory, expected_certificate, decision):
+def issue_interactive_acceptance(directory, expected_certificate, decision, *, task_pin=None, recheck_task=None):
     """One explicit native Windows authentication for this exact G6 decision.
 
     A normal model/worker cannot issue: its SID and protected-directory access
@@ -142,12 +142,18 @@ def issue_interactive_acceptance(directory, expected_certificate, decision):
             'Source changed after G4/G5; human acceptance is stale')
     purpose = ('G6 ' + decision + '\nTask: ' + cert['task_id'] + '\nCertificate SHA256: ' +
                expected_certificate + '\nAuthorize only this result. No merge or deployment authority.')
+    if task_pin is not None:
+        require(recheck_task is not None, 'Task decision requires verification of the ordered evidence')
+        recheck_task()
+        purpose += '\nDevelopment task receipt SHA256: ' + task_pin
     with Credential(purpose):
         # Recheck after the potentially long human interaction.
         require(Ledger.verify_managed(directory, expected_certificate=expected_certificate)['status'] == 'PASS',
                 'G5 changed while awaiting the human decision')
         require(source_identity(cert['binding']['workspace']['root']) == summary['revalidation']['source_identity'],
                 'Source changed while awaiting the human decision')
+        if task_pin is not None:
+            recheck_task()
         name = uuid.uuid4().hex
         record = {'policy_id': POLICY, 'completion_certificate_sha256': expected_certificate,
                   'task_id': cert['task_id'], 'operation_identity': cert['binding']['operation_identity'],
@@ -158,6 +164,8 @@ def issue_interactive_acceptance(directory, expected_certificate, decision):
                   'attempt': cert['attempt'], 'g4_identity': cert['g4_identity'],
                   'id': 'windows-human-' + name, 'decision': decision,
                   'input_origin': 'operator-reviewed', 'evidence_refs': ['windows-secure-desktop:' + name]}
+        if task_pin is not None:
+            record['evidence_refs'].append('development-task-sha256:' + task_pin)
         raw = json.dumps({'schema': 'hg-operator-acceptance-v1', 'records': [record]},
                          sort_keys=True, ensure_ascii=True).encode('utf-8')
         digest = hashlib.sha256(raw).hexdigest()

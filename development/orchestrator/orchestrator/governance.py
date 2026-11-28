@@ -15,6 +15,7 @@ import subprocess
 from .decisions import Decision, Status, ExecutionFailure, blocked
 from .development import DevelopmentWindowsWorker, prepare_edits
 from .model import Operation, Result, Outcome
+from .project_checks import CHECK_KINDS, check_request, protected_project_checks
 from .budget import ExecutionBudget, active_budget, bounded_timeout, checkpoint, g3_blocked
 from .workers import Worker, process_receipts
 from .workbench import git_read, snapshot
@@ -94,7 +95,7 @@ class Profile:
             raise ValueError('Protected or noncanonical branch')
         if not re.fullmatch('[0-9a-f]{40}', self.baseline):
             raise ValueError('Full baseline SHA required')
-        if not self.operations or not set(self.operations) <= {'edit', 'diff-check'}:
+        if not self.operations or not set(self.operations) <= {'edit', 'diff-check'} | CHECK_KINDS:
             raise ValueError('Unknown managed operation')
         names = [name for name, _ in self.components]
         if not names or len(set(names)) != len(names):
@@ -205,6 +206,23 @@ class ManagedDevelopmentWorker(DevelopmentWindowsWorker):
                  'canonical_cwd': str(Path(operation.cwd).resolve())}
         return json.loads(json.dumps(value, ensure_ascii=True))
 
+    def approval_required(self, operation):
+        if operation.argv[:1] == ('project-check',):
+            return not (getattr(self, '_managed_active', False) and protected_project_checks.get() is not None)
+        return super().approval_required(operation)
+
+    def execute(self, operation, cancel, notify):
+        if operation.argv[:1] != ('project-check',):
+            return super().execute(operation, cancel, notify)
+        runner = protected_project_checks.get()
+        if not getattr(self, '_managed_active', False) or runner is None:
+            raise PermissionError('Project checks require protected managed dispatch')
+        result = runner.run(operation, self.authorization.source_identity, cancel,
+                            lambda elapsed: notify('HEARTBEAT', self.identity, {'elapsed': elapsed}),
+                            evidence=getattr(self, 'run_evidence', None))
+        self.release_identity = runner.release_identity
+        return result
+
     def evaluate(self, operation):
         profile, auth = self.profile, self.authorization
         current = ''
@@ -254,6 +272,13 @@ class ManagedDevelopmentWorker(DevelopmentWindowsWorker):
                 prepare_edits(self.root, edits, scoped_path)
             elif operation.argv == ('git', '--no-optional-locks', 'diff', '--check'):
                 kind, paths = 'diff-check', []
+            elif operation.argv[:1] == ('project-check',):
+                if protected_project_checks.get() is None:
+                    return decision(Status.BLOCK, 'PROJECT_CHECK_ISOLATION_REQUIRED',
+                                    'Project checks require the protected MXC runner.')
+                kind, target = check_request(operation.argv)
+                scoped_path(self.root, target)
+                paths = [target]
             else:
                 return decision(Status.BLOCK, 'UNKNOWN_OPERATION', 'Historical builds, tests and arbitrary commands are not managed operations in this profile.')
             if kind not in profile.operations:
@@ -272,7 +297,8 @@ class ManagedDevelopmentWorker(DevelopmentWindowsWorker):
             evidence = (*auth.evidence_refs, 'profile-sha256:' + profile_identity(profile), 'source-sha256:' + current,
                         'operation-sha256:' + auth.operation_identity)
             verified = ('target paths, before hashes and component authorization' if kind == 'edit' else
-                        'exact diff-check arguments and empty modification component scope')
+                        'exact diff-check arguments and empty modification component scope' if kind == 'diff-check' else
+                        'exact project check target and component authorization')
             return decision(Status.PASS, 'DISPATCH_AUTHORIZED',
                             'Verified linked worktree root, development branch, baseline, source and policy identities, exact operation/payload, ' + verified + '. Permission to dispatch only.',
                             evidence, requirements)
@@ -293,7 +319,8 @@ class ManagedDevelopmentWorker(DevelopmentWindowsWorker):
             edits = json.loads(Path(operation.argv[1]).read_text(encoding='utf-8'))
             for path, data in prepare_edits(self.root, edits, scoped_path):
                 expected.append((path.relative_to(self.root).as_posix(), hashlib.sha256(data).hexdigest()))
-        elif operation.argv != ('git', '--no-optional-locks', 'diff', '--check'):
+        elif (operation.argv != ('git', '--no-optional-locks', 'diff', '--check')
+              and operation.argv[:1] != ('project-check',)):
             raise ValueError('Unsupported postcondition')
         plan = PostExecutionPlan(operation, operation_identity(operation), profile_identity(self.profile),
                                  self.authorization, before, git_state, tuple(expected))
@@ -336,19 +363,21 @@ class ManagedDevelopmentWorker(DevelopmentWindowsWorker):
             raise ValueError('Unapproved Git status changes detected')
         if not expected:
             if after != plan.before:
-                raise ValueError('Diff-check source changed')
+                raise ValueError('Read-only operation source changed')
             receipt = (operation.argv, str(self.root), id(result), result.outcome, result.exit_code,
                        hashlib.sha256(result.stdout.encode('utf-8')).hexdigest(),
                        hashlib.sha256(result.stderr.encode('utf-8')).hexdigest())
             if len(self._process_receipts) != 1 or self._process_receipts[0] != receipt:
-                raise ValueError('Missing/mismatched trusted diff-check process observation')
+                raise ValueError('Missing/mismatched trusted process observation')
         checkpoint()
+        release = getattr(self, 'release_identity', None)
         return Decision(Status.PASS, ('G4',), 'POSTCONDITIONS_VERIFIED',
                         'Verified operation/workspace/baseline, approved post-state and no observed unauthorized changes.',
                         'Final human acceptance remains separate.',
                         ('operation-sha256:' + plan.operation_hash, 'before-source-sha256:' + digest(plan.before),
                          'after-source-sha256:' + digest(after), 'expected-targets-sha256:' + digest(expected),
-                         'index-sha256:' + git_state[1]), digest(after), self.profile.version,
+                         'index-sha256:' + git_state[1],
+                         *(['release-manifest-sha256:' + release] if release else ())), digest(after), self.profile.version,
                         managed_boundary='managed-post-execution')
 
     def _run_attempt(self, operation, cancel, notify):

@@ -6,7 +6,8 @@ function Read-RuntimeBundle($directory,$manifestName,$manifestPin){
  $manifest=[Text.UTF8Encoding]::new($false,$true).GetString($rawManifest).TrimStart([char]0xfeff) | ConvertFrom-Json -AsHashtable
  if($manifest.schema -cne 'hg-runtime-code-v1'){throw 'Invalid runtime manifest'}
  $modules=@($manifest.files.Keys | Where-Object {$_ -cmatch '^orchestrator/[a-zA-Z_][a-zA-Z_0-9]*\.py$'})
- if($modules.Count -ne 22 -or $manifest.files.Count -ne 25 -or
+ $moduleCount=if($modules -ccontains 'orchestrator/project_checks.py'){23}else{22}
+ if($modules.Count -ne $moduleCount -or $manifest.files.Count -ne ($moduleCount+3) -or
     -not $manifest.files.ContainsKey('Start-HostsGuardian.ps1') -or
     -not $manifest.files.ContainsKey('runtime-entry.py') -or
     -not $manifest.files.ContainsKey('orchestrator/reviewer.schema.json')){throw 'Unexpected runtime file set'}
@@ -26,7 +27,7 @@ function Read-RuntimeBundle($directory,$manifestName,$manifestPin){
    throw 'Unexpected installed runtime directory content'
   }
   $moduleItems=@(Get-ChildItem -LiteralPath (Join-Path $directory 'orchestrator') -Force)
-  if($moduleItems.Count -ne 23 -or @($moduleItems | Where-Object {-not $bytes.Contains('orchestrator/'+$_.Name)}).Count){
+  if($moduleItems.Count -ne ($moduleCount+1) -or @($moduleItems | Where-Object {-not $bytes.Contains('orchestrator/'+$_.Name)}).Count){
    throw 'Unexpected installed module directory content'
   }
  }
@@ -45,7 +46,22 @@ function Read-RuntimeBundle($directory,$manifestName,$manifestPin){
  [ordered]@{manifest=$manifest;manifest_bytes=$rawManifest;files=$bytes;git_files=$gitBytes;pin=$manifestPin}
 }
 
-function Stage-RuntimeBundle($bundle,$stage,$target,$operator){
+function Set-StagedRuntimeOwner($path,[Security.Principal.SecurityIdentifier]$owner){
+ $item=Get-Item -LiteralPath $path -Force
+ if($item.Attributes -band [IO.FileAttributes]::ReparsePoint){throw "Linked staging object: $path"}
+ if($item.PSIsContainer){
+  $acl=[Security.AccessControl.DirectorySecurity]::new()
+ }else{
+  $acl=[Security.AccessControl.FileSecurity]::new()
+ }
+ # Change only the owner. The DACL inherited from the closed stage is retained.
+ $acl.SetOwner($owner)
+ [IO.FileSystemAclExtensions]::SetAccessControl($item,$acl)
+ Assert-ProtectedPolicyAcl $path $owner.Value @()
+}
+
+function Stage-RuntimeBundle($bundle,$stage,$target,$operator,$replacement=$null){
+ $owner=[Security.Principal.SecurityIdentifier]::new($operator)
  Check-Path $stage
  Check-Path $target
  if([IO.Path]::GetPathRoot($stage) -ine [IO.Path]::GetPathRoot($target)){throw 'Runtime staging must be on the target volume'}
@@ -55,34 +71,49 @@ function Stage-RuntimeBundle($bundle,$stage,$target,$operator){
  if(-not (Get-Acl -LiteralPath $stage).AreAccessRulesProtected){
   throw 'Runtime staging root must have a protected DACL'
  }
- if((Test-Path -LiteralPath $target) -or @(Get-ChildItem -Force -LiteralPath $stage).Count){
+ if(@(Get-ChildItem -Force -LiteralPath $stage).Count -or
+    (-not $replacement -and (Test-Path -LiteralPath $target))){
   throw 'Runtime target occupied or staging not empty'
+ }
+ if($replacement){
+  Check-Path $replacement.backup
+  Assert-ProtectedPolicyAcl $target $operator @()
+  if((Test-Path -LiteralPath $replacement.backup) -or
+     (Get-RuntimeTreeIdentity $target) -cne $replacement.before_tree_sha256){
+   throw 'Installed runtime differs from reviewed replacement preimage'
+  }
  }
  $moduleDir=Join-Path $stage 'orchestrator'
  $null=New-Item -ItemType Directory -Path $moduleDir
- Assert-ProtectedPolicyAcl $moduleDir $operator @()
+ Set-StagedRuntimeOwner $moduleDir $owner
  foreach($name in $bundle.files.Keys){
   $path=Join-Path $stage $name
   Durable $path $bundle.files[$name]
-  Assert-ProtectedPolicyAcl $path $operator @()
+  Set-StagedRuntimeOwner $path $owner
  }
  $gitDir=(New-Item -ItemType Directory -Path (Join-Path $stage 'git')).FullName
- Assert-ProtectedPolicyAcl $gitDir $operator @()
+ Set-StagedRuntimeOwner $gitDir $owner
  foreach($name in $bundle.git_files.Keys){
   $path=Join-Path $gitDir $name
   Durable $path $bundle.git_files[$name]
-  Assert-ProtectedPolicyAcl $path $operator @()
+  Set-StagedRuntimeOwner $path $owner
  }
  $manifest=Join-Path $stage 'runtime-code.json'
  Durable $manifest $bundle.manifest_bytes
- Assert-ProtectedPolicyAcl $manifest $operator @()
+ Set-StagedRuntimeOwner $manifest $owner
  $null=Read-RuntimeBundle $stage 'runtime-code.json' $bundle.pin
- @{stage=$stage;target=$target;tree_sha256=(Get-RuntimeTreeIdentity $stage);manifest_sha256=$bundle.pin}
+ $runtime=@{stage=$stage;target=$target;tree_sha256=(Get-RuntimeTreeIdentity $stage);manifest_sha256=$bundle.pin}
+ if($replacement){
+  $runtime.backup=$replacement.backup
+  $runtime.before_tree_sha256=$replacement.before_tree_sha256
+  Assert-RuntimeTransaction $runtime $true
+ }
+ $runtime
 }
 
-function Invoke-SealedSourceSnapshot($python,$bundle,[bool]$stagedGit=$false){
+function Invoke-SealedSourceSnapshot($python,$bundle,[bool]$stagedGit=$false,[string]$releaseRuntime=''){
  # Send verified bytes over stdin; no Python module is imported from the worktree.
- $payload=[ordered]@{manifest=$bundle.manifest;files=[ordered]@{};staged_git=$stagedGit}
+ $payload=[ordered]@{manifest=$bundle.manifest;files=[ordered]@{};staged_git=$stagedGit;release_runtime=$releaseRuntime}
  foreach($name in $bundle.files.Keys){$payload.files[$name]=[Convert]::ToBase64String($bundle.files[$name])}
  $code=@'
 import base64,json,sys
@@ -91,7 +122,8 @@ payload=json.load(sys.stdin)
 files={name:base64.b64decode(value) for name,value in payload["files"].items()}
 entry={}
 exec(compile(files["runtime-entry.py"],"<verified runtime entry>","exec"),entry)
-loader=entry["SealedModules"](Path(sys.executable).parent,files)
+runtime=Path(payload["release_runtime"]) if payload["release_runtime"] else Path(sys.executable).parent
+loader=entry["SealedModules"](runtime,files)
 raise SystemExit(entry["invoke_bundle"](payload["manifest"],loader,["--snapshot-only"],payload["staged_git"]))
 '@
  $start=[Diagnostics.ProcessStartInfo]::new()
@@ -151,20 +183,32 @@ function Lock-ProtectedPython($cfg,$operator,$locks){
 
 function Invoke-VerifiedLauncher($runtimeRoot,$manifestPin,$configuration,$configurationPin,[switch]$OperatorApproved,[string[]]$RuntimeArguments=@("--snapshot-only")){
  if(-not $OperatorApproved){throw 'Explicit bounded Windows operator authorization required'}
- if($runtimeRoot -ine 'C:\ProgramData\HostsGuardianGovernancePilot\runtime\protected-orchestrator'){throw 'Protected runtime path required'}
+ $legacyRoot='C:\ProgramData\HostsGuardianGovernancePilot\runtime\protected-orchestrator'
+ $releaseParent='C:\ProgramData\HostsGuardianGovernancePilot\runtime\releases'
+ $release=Split-Path $runtimeRoot
+ if($runtimeRoot -ieq $legacyRoot){
+  $expectedConfiguration='C:\ProgramData\HostsGuardianGovernancePilot\policy\supervision.json'
+ }elseif((Split-Path $runtimeRoot -Leaf) -ceq 'runtime' -and (Split-Path $release) -ieq $releaseParent){
+  $expectedConfiguration=Join-Path $release 'policy\supervision.json'
+ }else{throw 'Protected runtime path required'}
  $operator='@HG_WINDOWS_MACHINE_SID@-1001'
 
  $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
  if($identity.User.Value -cne $operator){
   throw 'Operator Windows identity required'
  }
- Assert-ProtectedAncestors (Split-Path (Split-Path $runtimeRoot)) $operator
+ $pilot='C:\ProgramData\HostsGuardianGovernancePilot'
+ Assert-ProtectedAncestors $pilot $operator
+ if($runtimeRoot -ine $legacyRoot){
+  Assert-ProtectedPolicyAcl (Split-Path $releaseParent) $operator (Get-LegacyAclReaders)
+  foreach($path in $releaseParent,$release){Assert-ProtectedPolicyAcl $path $operator @()}
+ }
  foreach($path in @($runtimeRoot,(Split-Path $runtimeRoot),(Split-Path (Split-Path $runtimeRoot)),(Join-Path $runtimeRoot 'orchestrator'))){
   Assert-ProtectedPolicyAcl $path $operator (Get-LegacyAclReaders)
  }
  $locks=[Collections.Generic.List[IO.FileStream]]::new()
  try{
-  if($configuration -ine 'C:\ProgramData\HostsGuardianGovernancePilot\policy\supervision.json'){throw 'Protected configuration path required'}
+  if($configuration -ine $expectedConfiguration){throw 'Protected configuration path required'}
   Assert-ProtectedPolicyAcl (Split-Path $configuration) $operator (Get-LegacyAclReaders -ExecutorOnly)
   Assert-ProtectedPolicyAcl $configuration $operator (Get-LegacyAclReaders -ExecutorOnly)
   $locks.Add([IO.File]::Open($configuration,'Open','Read','Read'))

@@ -27,7 +27,7 @@ internal static class PreparationTests
 
     private static EngineConfig FixtureConfig(string directory) => new()
     {
-        DnsListenPort = UnusedUdpPort(),
+        DnsListenPort = FixturePorts.Dns(),
         ApiBindIp = "127.0.0.1",
         ApiPort = UnusedApiPort(),
         UpstreamDnsIpv4 = "127.0.0.1",
@@ -183,12 +183,24 @@ internal static class PreparationTests
             var policy = new PolicyApplicationService(rules, new PolicyPersistence(settings.PolicyFilePath), dns.PolicyState);
             Check(policy.Replace(new[] { "explicit.invalid" }).Success, "Fixture commit failed");
             await using var api = new ApiServer(policy, settings, dns.RuntimeStatus);
-            using var cancellation = new CancellationTokenSource();
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
             var lifetime = new EngineLifetime(api, dns).RunAsync(cancellation.Token);
-            while (!dns.IsRunning) await Task.Delay(10, deadline.Token);
-            cancellation.Cancel();
-            Check(await lifetime.WaitAsync(deadline.Token) == 0, "Cancellation returned failure");
+            int exitCode;
+            try
+            {
+                while (dns.RuntimeStatus.GetSnapshot() is not { UdpListening: true, TcpListening: true, ManagementListening: true })
+                {
+                    Check(!lifetime.IsCompleted, "Engine stopped before all listeners were ready");
+                    await Task.Delay(10, deadline.Token);
+                }
+            }
+            finally
+            {
+                cancellation.Cancel();
+                exitCode = await lifetime.WaitAsync(TimeSpan.FromSeconds(5));
+            }
+            Check(exitCode == 0, "Cancellation returned failure");
             Check(!api.IsRunning && !dns.IsRunning && rules.GetBlockedDomains().SequenceEqual(new[] { "explicit.invalid" }), "Shutdown changed state/policy");
         });
     }

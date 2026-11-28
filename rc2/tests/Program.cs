@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Sockets;
@@ -11,6 +12,11 @@ using HostsGuardian.Core.Services;
 
 if (args[0] == "--resume-wpf-fixture") { await WpfFixture.Resume(args[1]); return; }
 if (args[0] == "--wpf-fixture") { await WpfFixture.Run(args[1]); return; }
+if (args[0] == "--live-infrastructure-read")
+{
+    await LiveInfrastructureRead.Run(args[1], args.Skip(2).ToArray());
+    return;
+}
 var output = Path.GetFullPath(args[0]); Directory.CreateDirectory(output);
 var fixture = Path.Combine(output, "private-fixture-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(fixture);
 if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(fixture, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
@@ -48,7 +54,9 @@ var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start(); var por
 var config = new EngineConfig { ApiBindIp = "127.0.0.1", ApiPort = port, DnsListenPort = 15353, CredentialPath = tokenFile, CertificatePath = certFile, CertificateKeyPath = keyFile, PolicyFilePath = Path.Combine(fixture, "policy.json") };
 var settings = EngineSettings.FromConfig(config); var rules = new RuleStore("rbac-tests");
 await using var dns = new DnsProxyServer(rules, settings); var policy = new PolicyApplicationService(rules, new PolicyPersistence(config.PolicyFilePath), dns.PolicyState);
-await using var api = new ApiServer(policy, settings, dns.RuntimeStatus, users: users); api.InitializePolicyForStartup();
+await using var api = new ApiServer(policy, settings, dns.RuntimeStatus, users: users)
+    { Infrastructure = await InfrastructureFixture.CreateAsync() };
+api.InitializePolicyForStartup();
 var initial = policy.ReadFullPolicy(); Check("Fixture registration committed", policy.ReplaceFull(new(initial.Revision, initial.Policy with { Devices = [new(device1, "Assigned", null, "test", "manual"), new(device2, "Other", null, "test", "manual")] }, initial.InstanceId)).Success);
 await api.StartAsync(); var pin = Convert.ToBase64String(cert.RawData);
 using var http = new HttpClient(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false, UseCookies = false, ServerCertificateCustomValidationCallback = (_, c, _, e) => ManagementSecurity.ValidateCertificate(c, pin, e) }) { BaseAddress = new Uri($"https://127.0.0.1:{port}"), Timeout = TimeSpan.FromSeconds(10) };
@@ -60,6 +68,35 @@ Check("Management bearer alone cannot bypass RBAC", await Status("/v2/policy", "
 Check("User input role cannot override identity", await Status("/v1/auth/login", "POST", null, new { username = "observer", password, role = "Admin" }) == 400);
 using (var login = await Send("/v1/auth/login", "POST", null, new { username = "admin", password })) Check("Real pinned HTTPS login", login.IsSuccessStatusCode && login.Headers.CacheControl?.NoStore == true);
 Check("Observer full policy read allowed", await Status("/v2/policy", "GET", observerLogin.SessionToken) == 200);
+var discoveryPolicyBefore=JsonSerializer.Serialize(policy.ReadFullPolicy());
+var discoveryBindingsBefore=JsonSerializer.Serialize(dns.RequestProcessor.Bindings.Read());
+LanObservationStore.Shared.Observe([new("192.0.2.200","","fixture-printer","OBSERVED: isolated discovery fixture",DateTimeOffset.UtcNow)],DateTimeOffset.UtcNow);
+foreach(var session in new[]{adminLogin.SessionToken,observerLogin.SessionToken})
+{
+    using var response=await Send("/v2/discovery","GET",session);using var body=JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+    var provisional=body.RootElement.EnumerateArray().Single(d=>d.GetProperty("evidence").EnumerateArray().Any(e=>e.GetProperty("address").GetString()=="192.0.2.200"));
+    Check("Authorized HTTPS discovery retains observed hostname, unknown identity and inferred category "+(session==adminLogin.SessionToken?"Admin":"Observer"),
+        response.IsSuccessStatusCode&&provisional.GetProperty("identity").GetProperty("state").GetString()=="Provisional"&&
+        provisional.GetProperty("identity").GetProperty("observedHostname").GetString()=="fixture-printer"&&
+        provisional.GetProperty("identity").GetProperty("deviceId").ValueKind==JsonValueKind.Null&&
+        provisional.GetProperty("classification").GetProperty("deviceType").GetString()=="Printer"&&
+        provisional.GetProperty("classification").GetProperty("ruleVersion").GetString()==FingerprintRuleProfile.Default.Version);
+}
+Check("Operator cannot read unscoped provisional discovery",await Status("/v2/discovery","GET",operatorLogin.SessionToken)==403);
+Check("Discovery and classification do not mutate policy or bindings",discoveryPolicyBefore==JsonSerializer.Serialize(policy.ReadFullPolicy())&&discoveryBindingsBefore==JsonSerializer.Serialize(dns.RequestProcessor.Bindings.Read()));
+Check("Infrastructure needs a session", await Status("/v3/infrastructure", "GET", null) == 401);
+Check("Observer reads infrastructure while Operator remains device-scoped",
+    await Status("/v3/infrastructure", "GET", observerLogin.SessionToken) == 200 &&
+    await Status("/v3/infrastructure", "GET", operatorLogin.SessionToken) == 403);
+using (var infrastructureResponse = await Send("/v3/infrastructure", "GET", adminLogin.SessionToken))
+using (var infrastructureBody = JsonDocument.Parse(await infrastructureResponse.Content.ReadAsStringAsync()))
+{
+    var router = infrastructureBody.RootElement.GetProperty("nodes").EnumerateArray()
+        .Single(n => n.GetProperty("address").GetString() == InfrastructureFixture.Gateway);
+    Check("Real UDP router reply is exposed as an infrastructure capability through HTTPS",
+        infrastructureResponse.IsSuccessStatusCode && router.GetProperty("capabilities").EnumerateArray()
+            .Any(c => c.GetProperty("operation").GetString() == "DNS PTR" && c.GetProperty("state").GetString() == "Answered"));
+}
 using (var response = await Send("/v1/users", "GET", adminLogin.SessionToken)) { var raw = await response.Content.ReadAsStringAsync(); Check("Admin account list never exposes hashes or passwords", response.IsSuccessStatusCode && !raw.Contains("argon2id") && !raw.Contains("password", StringComparison.OrdinalIgnoreCase) && !raw.Contains("sessionToken")); }
 using (var response = await Send("/v2/policy", "GET", operatorLogin.SessionToken)) { var raw = await response.Content.ReadAsStringAsync(); Check("Operator read excludes other device", response.IsSuccessStatusCode && raw.Contains(device1.ToString()) && !raw.Contains(device2.ToString())); }
 Check("Observer cannot read credential records", await Status("/v1/users", "GET", observerLogin.SessionToken) == 403);
@@ -73,8 +110,55 @@ Check("Observer scoped mutation denied", await Status("/v1/access/device-rule", 
 Check("Other device and global policy retained", policy.ReadFullPolicy().Policy.Devices.Length == 2 && policy.ReadFullPolicy().Policy.Overrides.All(r => r.DeviceId == device1) && policy.ReadFullPolicy().Policy.GlobalBlockedDomains.Length == 0);
 var revision = policy.ReadFullPolicy().Revision; Check("Operator global mutation denied", await Status("/v1/access/global-rule", "POST", operatorLogin.SessionToken, new { expectedInstanceId = "rbac-tests", expectedRevision = revision, domain = "example.invalid", blocked = true }) == 403);
 await BlockListChecks.Run(policy, device1, device2, adminLogin.SessionToken, operatorLogin.SessionToken, observerLogin.SessionToken, (p,m,s,b,a) => Send(p,m,s,b,a), Check, fixture);
+// Binding Automation: isolated Admin-confirmed MAC replacement through the existing HTTPS/CAS path.
+var identityId=Guid.NewGuid();var identityRead=policy.ReadFullPolicy();
+var identitySeed=identityRead.Policy with{SchemaVersion=4,Program=identityRead.Policy.Program ?? PolicyProgram.Empty,
+    Devices=identityRead.Policy.Devices.Add(new(identityId,"Stable fixture","02:00:00:00:AA:01","fixture","Explicit test registration"))};
+object IdentityBody(FullPolicyRead read,FullDnsPolicy candidate)=>new{expectedRevision=read.Revision,expectedInstanceId=read.InstanceId,policy=JsonSerializer.SerializeToNode(candidate,new JsonSerializerOptions(JsonSerializerDefaults.Web))};
+Check("Identity fixture seeded through Admin CAS",await Status("/v2/policy/replace","POST",adminLogin.SessionToken,IdentityBody(identityRead,identitySeed))==200);
+identityRead=policy.ReadFullPolicy();
+var identityCandidate=IdentityReconciliation.ReplaceMac(identityRead.Policy,identityId,"02:00:00:00:AA:02",true,DateTimeOffset.UtcNow);
+var identityBody=IdentityBody(identityRead,identityCandidate);
+Check("Operator cannot replace MAC through full policy",await Status("/v2/policy/replace","POST",operatorLogin.SessionToken,identityBody)==403);
+Check("Observer cannot replace MAC through full policy",await Status("/v2/policy/replace","POST",observerLogin.SessionToken,identityBody)==403);
+Check("Bearer alone cannot replace MAC",await Status("/v2/policy/replace","POST",null,identityBody)==401);
+var unknownBody=JsonSerializer.SerializeToNode(identityBody)!;unknownBody["policy"]!["futureIdentityAuthority"]="unknown";
+Check("Unknown policy field on identity replacement rejected",await Status("/v2/policy/replace","POST",adminLogin.SessionToken,unknownBody)==400);
+Check("Admin confirmed MAC replacement through pinned HTTPS",await Status("/v2/policy/replace","POST",adminLogin.SessionToken,identityBody)==200);
+Check("Identity stale revision replay rejected",await Status("/v2/policy/replace","POST",adminLogin.SessionToken,identityBody)==409);
+var identityProof=policy.ReadFullPolicy();var identityMember=identityProof.Policy.Devices.Single(d=>d.DeviceId==identityId);
+Check("Identity readback preserves DeviceId and inactive previous MAC",identityMember.Mac=="02:00:00:00:AA:02" && identityMember.AcceptedNetworkIdentities?.Single().Mac=="02:00:00:00:AA:01");
+var strippedIdentity=identityProof.Policy with{Devices=identityProof.Policy.Devices.Select(d=>d.DeviceId==identityId?d with{AcceptedNetworkIdentities=null}:d).ToImmutableArray()};
+Check("Legacy client history removal rejected through HTTPS",await Status("/v2/policy/replace","POST",adminLogin.SessionToken,IdentityBody(identityProof,strippedIdentity))==409);
 users.Update(admin, op.Id, op.Version, UserRole.Operator, true, [device2], registered);
 Check("Assignment change revokes old session", await Status("/v2/policy", "GET", operatorLogin.SessionToken) == 401);
+using (var discoveryResponse = await Send("/v2/discovery", "GET", adminLogin.SessionToken))
+using (var discoveryBody = JsonDocument.Parse(await discoveryResponse.Content.ReadAsStringAsync()))
+{
+    var observed = discoveryBody.RootElement.EnumerateArray().Single(n => n.GetProperty("evidence").EnumerateArray()
+        .Any(e => e.GetProperty("address").GetString() == InfrastructureFixture.Address));
+    var source = observed.GetProperty("infrastructureHostnames").EnumerateArray().Single();
+    Check("Router name reaches HTTPS as a timestamped observation, never a registration",
+        source.GetProperty("hostname").GetString() == InfrastructureFixture.Hostname &&
+        source.GetProperty("dnsTtlSeconds").GetUInt32() == 60 &&
+        observed.GetProperty("identity").GetProperty("deviceId").ValueKind == JsonValueKind.Null);
+    var read = policy.ReadFullPolicy();
+    var target = observed.GetProperty("observationDeviceId").GetGuid();
+    var request = new { expectedRevision = read.Revision, expectedInstanceId = read.InstanceId, targetKind = "observation",
+        targetId = target, name = "Lenovo", expectedMac = InfrastructureFixture.Mac };
+    Check("Observer cannot save a name", await Status("/v3/device-name", "POST", observerLogin.SessionToken, request) == 403);
+    Check("Changed target MAC prevents registration", await Status("/v3/device-name", "POST", adminLogin.SessionToken,
+        request with { expectedMac = "02:AA:00:00:00:21" }) == 409);
+    using var saving = await Send("/v3/device-name", "POST", adminLogin.SessionToken, request);
+    var after = policy.ReadFullPolicy();
+    var registration = after.Policy.Devices.Single(d => d.Mac == InfrastructureFixture.Mac);
+    Check("The name and MAC survive independent policy reload with no binding or rule changes",
+        saving.IsSuccessStatusCode && registration.Name == "Lenovo" &&
+        new PolicyPersistence(config.PolicyFilePath).Load().Policy?.Policy?.Devices.Contains(registration) == true &&
+        after.Policy.Overrides.SequenceEqual(read.Policy.Overrides) && after.Policy.GlobalBlockedDomains.SequenceEqual(read.Policy.GlobalBlockedDomains) &&
+        dns.RequestProcessor.Bindings.Read().Observations.All(b => b.DeviceId != registration.DeviceId));
+    Check("Stale registration CAS is rejected", await Status("/v3/device-name", "POST", adminLogin.SessionToken, request) == 409);
+}
 var reset = users.BeginReset(admin, obs.Id); Check("Password reset revokes sessions immediately", users.Authenticate(observerLogin.SessionToken) == null);
 users.CompleteReset(reset, password + "-replacement"); Rejected("Reset is single use", () => users.CompleteReset(reset, password), 401);
 Check("Logout invalidates token", await Status("/v1/auth/logout", "POST", adminLogin.SessionToken) == 204 && users.Authenticate(adminLogin.SessionToken) == null);

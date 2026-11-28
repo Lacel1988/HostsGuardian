@@ -9,15 +9,24 @@ param(
 $ErrorActionPreference='Stop'
 $operatorSid='@HG_WINDOWS_MACHINE_SID@-1001'
 if(-not $OperatorApproved){throw 'Explicit bounded Windows operator authorization required'}
-$canonicalRoot='C:\ProgramData\HostsGuardianGovernancePilot\runtime\protected-orchestrator'
-if($RuntimeRoot -ine $canonicalRoot){throw 'Protected runtime path required'}
-$RuntimeRoot=$canonicalRoot
-if($Configuration -ine 'C:\ProgramData\HostsGuardianGovernancePilot\policy\supervision.json'){throw 'Protected configuration path required'}
+$releaseParent='C:\ProgramData\HostsGuardianGovernancePilot\runtime\releases'
+$canonicalRoot=$RuntimeRoot
+$canonicalRoot=[IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($canonicalRoot))
+$release=Split-Path $canonicalRoot
+if($RuntimeRoot -ine $canonicalRoot -or (Split-Path $canonicalRoot -Leaf) -cne 'runtime' -or
+   (Split-Path $release) -ine $releaseParent -or
+   $Configuration -ine (Join-Path $release 'policy/supervision.json').Replace('/','\')){
+ throw 'Protected runtime and policy must belong to the same release'
+}
 $configBytes=[IO.File]::ReadAllBytes($Configuration)
 if([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($configBytes)) -ine $ExpectedConfigurationHash){throw 'Reviewed configuration changed'}
 $cfg=[Text.UTF8Encoding]::new($false,$true).GetString($configBytes).TrimStart([char]0xfeff) | ConvertFrom-Json
-if($cfg.schema -cne 'hg-codex-orchestrator-v1' -or $cfg.allow_development -ne $false -or $cfg.allow_recovery -ne $false){
- throw 'BLOCK: Read-only Codex Orchestrator policy required during GOVERNANCE STOP'
+$legacyMode=$cfg.schema -ceq 'hg-codex-orchestrator-v1' -and
+ $cfg.allow_development -is [bool] -and -not $cfg.allow_development
+$developmentMode=$cfg.schema -ceq 'hg-codex-orchestrator-v2' -and
+ $cfg.allow_development -is [bool] -and $cfg.allow_development
+if((-not $legacyMode -and -not $developmentMode) -or $cfg.allow_recovery -isnot [bool] -or ($legacyMode -and $cfg.allow_recovery)){
+ throw 'BLOCK: Unsupported protected Orchestrator policy'
 }
 $id=[Security.Principal.WindowsIdentity]::GetCurrent()
 if($id.User.Value -ne $operatorSid){throw 'Separate Operator Windows identity required'}
@@ -33,8 +42,9 @@ foreach($pin in $cfg.code_pins.PSObject.Properties){
 Push-Location -LiteralPath $RuntimeRoot
 try {
  & $cfg.python -I -S -B $runtimeEntry $cfg.execution_manifest_sha256 $ExpectedConfigurationHash @RuntimeArguments
+ if($LASTEXITCODE -ne 0){throw "Protected Orchestrator exited with code $LASTEXITCODE"}
  if($RuntimeArguments.Count -eq 1 -and $RuntimeArguments[0] -ceq '--snapshot-only'){
-  if($LASTEXITCODE -ne 0){throw "Protected source inspection exited with code $LASTEXITCODE"}
-  Write-Host 'Protected source inspection completed. GOVERNANCE STOP.'
+  if($legacyMode){Write-Host 'Protected source inspection completed. GOVERNANCE STOP.'}
+  else{Write-Host 'Protected source inspection completed.'}
  }
 }finally{Pop-Location}

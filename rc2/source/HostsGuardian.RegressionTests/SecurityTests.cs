@@ -111,7 +111,7 @@ internal static class SecurityTests
         var certPath = Path.Combine(directory,"temporary-cert.pem"); var keyPath = Path.Combine(directory,"temporary-key.pem");
         File.WriteAllText(certPath,certificate.ExportCertificatePem()); File.WriteAllText(keyPath,key.ExportPkcs8PrivateKeyPem());
         var tokenPath = Path.Combine(directory,"temporary-token"); File.WriteAllText(tokenPath,token);
-        var config = new EngineConfig { ApiBindIp = "127.0.0.1", ApiPort = Port(), DnsListenPort = Port(), UpstreamDnsIpv4 = "127.0.0.1", UpstreamDnsPort = Port(), UpstreamTimeoutMs = 50, CredentialPath = tokenPath, CertificatePath = certPath, CertificateKeyPath = keyPath, PolicyFilePath = Path.Combine(directory, "security-policy.json") };
+        var config = new EngineConfig { ApiBindIp = "127.0.0.1", ApiPort = Port(), DnsListenPort = FixturePorts.Dns(), UpstreamDnsIpv4 = "127.0.0.1", UpstreamDnsPort = Port(), UpstreamTimeoutMs = 50, CredentialPath = tokenPath, CertificatePath = certPath, CertificateKeyPath = keyPath, PolicyFilePath = Path.Combine(directory, "security-policy.json") };
         var rules = new RuleStore("security-fixture"); rules.SetBlockedDomains(new[] { "explicit.invalid" });
         Check(new PolicyApplicationService(rules, new PolicyPersistence(config.PolicyFilePath)).Replace(new[] { "explicit.invalid" }).Success, "Fixture commit failed");
         var dns = new DnsProxyServer(rules,config); var api = new ApiServer(rules,config,dns);

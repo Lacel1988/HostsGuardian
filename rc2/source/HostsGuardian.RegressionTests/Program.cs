@@ -42,6 +42,16 @@ var config = new AppConfig { BlockedDomains = new()
 
 try
 {
+    if(args.Contains("--binding-automation-tests"))
+    {
+        await IdentityReconciliationTests.Run(Test,AsyncTest,fixtureRoot);
+        await BindingAutomationTests.Run(AsyncTest);
+        await ValidatedBindingTests.Run(Test,AsyncTest,fixtureRoot);
+        await ScopedValidationTests.Run(Test,AsyncTest);
+        await PassiveDnsL2Tests.Run(Test,AsyncTest,fixtureRoot);
+        await RequestBindingRefreshTests.Run(AsyncTest,fixtureRoot);
+        Console.WriteLine($"Binding automation: {passed} groups PASS");return;
+    }
     if(args.Contains("--rbac-regression"))
     {
         await SecurityTests.Run(Test,AsyncTest,fixtureRoot);
@@ -66,6 +76,13 @@ try
     }
     if(args.Contains("--global-domain-tests")){await GlobalDomainRemediationTests.Run(AsyncTest,fixtureRoot);Console.WriteLine($"Global domain: {passed} groups PASS");return;}
     FingerprintTests.Run(Test);
+    if(args.Contains("--recognition-evaluation")){RecognitionEvaluation.Run();return;}
+    if(args.Contains("--recognition-v3-tests")){RecognitionEvaluation.Tests(Test);return;}
+    await InfrastructureTests.Run(Test, AsyncTest, fixtureRoot);
+    if(args.Contains("--infrastructure-tests")){Console.WriteLine($"Infrastructure and discovery: {passed} groups PASS"); return;}
+    HybridFingerprintTests.Run(Test);
+    RecognitionEvaluation.Tests(Test);
+    if(args.Contains("--fingerprint-tests")){LanDiscoveryTests.Run(Test);Console.WriteLine($"Fingerprint/discovery: {passed} groups PASS");return;}
     ReliabilityFoundationTests.Run(Test);
     Test("exact device override restore distinguishes absent and explicit states, preserves unrelated policy", () =>
     {

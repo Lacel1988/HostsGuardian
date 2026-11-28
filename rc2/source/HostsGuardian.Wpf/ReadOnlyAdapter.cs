@@ -48,7 +48,7 @@ public static class Json
 }
 public sealed class EngineReader:IDisposable
 {
-    public static IReadOnlyList<string> Paths{get;}=Array.AsReadOnly(new[]{"/dns/status","/v2/capabilities","/v2/policy","/v2/bindings","/v2/discovery","/v2/diagnostics","/v2/dns-observations","/v3/activity","/v2/operational-events?after=0"});
+    public static IReadOnlyList<string> Paths{get;}=Array.AsReadOnly(new[]{"/dns/status","/v2/capabilities","/v2/policy","/v2/bindings","/v2/discovery","/v2/diagnostics","/v2/dns-observations","/v3/activity","/v2/operational-events?after=0","/v3/infrastructure"});
     readonly HttpClient http;readonly Uri origin;readonly Func<string?> credential;readonly Func<string?>? session;readonly TimeSpan timeout;
     public long Requests{get;private set;}public long Bytes{get;private set;}long sequence;
     public EngineReader(string url,string certificate,Func<string?> readCredential,TimeSpan? deadline=null,HttpMessageHandler? testHandler=null,Func<string?>? session=null)
@@ -79,6 +79,7 @@ public sealed class EngineReader:IDisposable
             if(path=="/v2/dns-observations")valid&=Json.P(value,"observations") is {ValueKind:JsonValueKind.Array};
             if(path=="/v3/activity")valid&=Json.P(value,"buckets") is {ValueKind:JsonValueKind.Array};
             if(path=="/v2/diagnostics")valid&=Json.S(value,"instanceId")!=null;
+            if(path=="/v3/infrastructure")valid&=Json.P(value,"nodes") is {ValueKind:JsonValueKind.Array} && Json.T(value,"observedAtUtc")!=null;
             if(!valid)return Fail(ReadError.Schema);
             var received=DateTimeOffset.UtcNow;var observed=Json.T(value,"snapshotUtc")??Json.T(value,"observedAtUtc");
             var fresh=observed is {} time&&(time>received.AddSeconds(5)||received-time>TimeSpan.FromSeconds(60))?DataState.Stale:DataState.Fresh;

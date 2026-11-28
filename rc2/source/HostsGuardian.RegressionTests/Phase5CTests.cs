@@ -30,12 +30,6 @@ internal static class Phase5CTests
         return response;
     }
 
-    private static int FreePort()
-    {
-        using var socket = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
-        return ((IPEndPoint)socket.Client.LocalEndPoint!).Port;
-    }
-
     private static int Port(UdpClient socket) => ((IPEndPoint)socket.Client.LocalEndPoint!).Port;
     private static CancellationTokenSource Deadline() => new(TimeSpan.FromSeconds(10));
 
@@ -49,7 +43,7 @@ internal static class Phase5CTests
         {
             Config = new EngineConfig
             {
-                DnsListenPort = FreePort(), UpstreamDnsIpv4 = "127.0.0.1", UpstreamDnsPort = Port(Primary),
+                DnsListenPort = FixturePorts.Dns(), UpstreamDnsIpv4 = "127.0.0.1", UpstreamDnsPort = Port(Primary),
                 UpstreamTimeoutMs = 150, UpstreamRetryCount = 1, MaxConcurrentUdpRequests = 2,
                 FallbackDnsIpv4 = fallback ? "127.0.0.1" : "", FallbackDnsPort = Port(Fallback),
                 PolicyFilePath = Path.Combine(directory, "phase5c-" + Guid.NewGuid().ToString("N"), "policy.json")

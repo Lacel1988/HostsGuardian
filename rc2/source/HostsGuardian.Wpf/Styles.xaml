@@ -35,6 +35,19 @@
     <Setter Property="TextWrapping" Value="Wrap"/>
     <Setter Property="LineHeight" Value="22"/>
   </Style>
+  <Style x:Key="HgProse" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+    <Setter Property="FontSize" Value="15"/>
+    <Setter Property="LineHeight" Value="23"/>
+    <Setter Property="MaxWidth" Value="640"/>
+    <Setter Property="HorizontalAlignment" Value="Left"/>
+    <Setter Property="Margin" Value="0,0,0,8"/>
+  </Style>
+  <Style x:Key="HgSectionHeading" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+    <Setter Property="FontSize" Value="22"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="LineHeight" Value="30"/>
+    <Setter Property="Margin" Value="0,0,0,8"/>
+  </Style>
   <Style TargetType="Button">
     <Setter Property="Background" Value="{DynamicResource C22344C}"/>
     <Setter Property="Foreground" Value="{DynamicResource CF2F6FC}"/>

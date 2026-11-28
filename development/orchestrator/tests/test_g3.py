@@ -248,17 +248,18 @@ class G3WorkerTests(unittest.TestCase):
         self.assertEqual(worker.calls, [])
 
     def test_partial_edit_stops_before_next_file_and_does_not_retry(self):
+        from orchestrator import development
+
         op = self.edits(['Core/a.txt', 'Wpf/b.txt'])
         worker = fixtures.FakeDispatcher(self.profile, self.auth(('core', 'wpf')), apply=True)
         clock = Clock()
         worker.budget = ExecutionBudget(1, 3, True, clock=clock)
-        original = Path.write_bytes
-        def write(path, data):
-            value = original(path, data)
+        original = development.write_edit
+        def write(root, path, before, data):
+            original(root, path, before, data)
             if path == self.root / 'Core/a.txt':
                 clock.now = 1
-            return value
-        with patch.object(Path, 'write_bytes', write):
+        with patch.object(development, 'write_edit', write):
             self.stopped(worker, op, 'G3_DEADLINE')
         self.assertEqual((self.root / 'Core/a.txt').read_text(), 'authorized replacement')
         self.assertEqual((self.root / 'Wpf/b.txt').read_text(), 'user original')

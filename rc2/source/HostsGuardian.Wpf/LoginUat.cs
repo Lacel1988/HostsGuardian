@@ -11,7 +11,7 @@ public sealed partial class PrototypeWindow
  internal Func<CancellationToken,Task<LabConnection>> ConnectionProvider=LoginLabBackend.Connect;
  void InitializeLoginUat()
  {
-  Title="HostsGuardian V2.3.1 – Engine / RBAC";SessionState="SignedOut";ApplyTheme();InitializeIdentity();DetailsButton.IsEnabled=false;scenarioButton.IsEnabled=false;ShowLogin(false);
+  Title="HostsGuardian V2.3.1 – Engine / RBAC";SessionState="SignedOut";InitializeAppearancePreferences();InitializeIdentity();DetailsButton.IsEnabled=false;scenarioButton.IsEnabled=false;RefreshLanguage();
   userLease.Tick+=async(_,_)=>{if(SessionState=="Active"&&userSession?.IsValid!=true)await EndEngineSession("A bejelentkezés lejárt. Kérlek, jelentkezz be újra.");};userLease.Start();
   Closing+=(_,_)=>{authEpoch++;signIn?.Cancel();userLease.Stop();userSession?.Dispose();userSession=null;LoginLabBackend.Stop();};
  }

@@ -15,7 +15,8 @@ import uuid
 
 from .budget import ExecutionBudget, bounded_timeout, checkpoint
 from .decisions import ExecutionFailure
-from .development import evidence_directory, prepare_edits
+from .development import (assert_windows_edit_identity, evidence_directory, prepare_edits,
+                          remove_windows_edit, windows_edit_identity, write_edit)
 from .governance import Profile, digest, scoped_path, exclusive_managed_run
 from .ledger import Ledger, canonical, strict_json
 from .workbench import git_read, snapshot
@@ -123,12 +124,14 @@ def begin(root, operation, profile, task_id, run):
     return pointer
 
 
-def load(root):
+def load(root, *, evidence_parent=None):
     pointer = strict_json(marker_path(root).read_text(encoding="utf-8"))
     if set(pointer) != {"schema", "root", "task_id", "run", "preimage_sha256", "reason"} or (
             pointer["schema"] != "hg-g4-quarantine-v1" or pointer["root"] != str(root)):
         raise ValueError("Invalid quarantine binding")
     run = evidence_directory(root, Path(pointer["run"]))
+    if evidence_parent is not None and run.parent != evidence_parent:
+        raise ValueError("Recovery evidence is outside the protected directory")
     raw = safe_file(run / "preimage.json").read_bytes()
     if sha(raw) != pointer["preimage_sha256"]:
         raise ValueError("Preimage integrity failure")
@@ -162,7 +165,7 @@ def load(root):
     return pointer, record, run
 
 
-def finish(root, success=False, reason="EXECUTION_FAILED_OR_INTERRUPTED"):
+def finish(root, success=False, reason="EXECUTION_FAILED_OR_INTERRUPTED", *, on_verified=None):
     """Best-effort observed post-state; failure keeps the pre-write marker."""
     pointer, record, run = load(root)
     observed = state(root, record["targets"])
@@ -190,6 +193,8 @@ def finish(root, success=False, reason="EXECUTION_FAILED_OR_INTERRUPTED"):
                "technical_completion": success, "reason": reason,
                "ledger_sha256": sha(ledger.read_bytes()) if ledger.exists() else None}
     durable(run / "postimage.json", canonical(outcome).encode())
+    if success and on_verified is not None:
+        on_verified(run, observed)
     if success or (not drift and observed == record["before"]):
         marker_path(root).unlink()
     else:
@@ -200,8 +205,8 @@ def finish(root, success=False, reason="EXECUTION_FAILED_OR_INTERRUPTED"):
     return outcome
 
 
-def inspect(root):
-    pointer, record, run = load(root)
+def inspect(root, *, evidence_parent=None):
+    pointer, record, run = load(root, evidence_parent=evidence_parent)
     observed = state(root, record["targets"])
     ledger = safe_file(run / "events.jsonl")
     return {"schema": "hg-recovery-authorization-v1", "id": "",
@@ -212,7 +217,77 @@ def inspect(root):
             "timeout_seconds": 60}
 
 
-def restore(approval, expected_approval):
+def restore_progress(original, wanted, observed):
+    """Recognize a contiguous overwrite before the final truncate."""
+    prefix = 0
+    for actual, desired in zip(observed, wanted):
+        if actual != desired:
+            break
+        prefix += 1
+    return observed == wanted[:prefix] + original[prefix:]
+
+
+def record_edit_intent(run, name, stream, content):
+    record = {"path": name, "wanted": encoded(content), "identity": windows_edit_identity(stream)}
+    durable(run / ("edit-intent-" + sha(name.encode()) + ".json"), canonical(record).encode())
+
+
+def interrupted_target(run, name, observed, wanted, item, intent):
+    if os.name != 'nt' or observed is None:
+        raise ValueError("Target differs from both authorized preimage and postimage")
+    if intent.exists() and wanted is not None:
+        previous = strict_json(intent.read_text(encoding="utf-8"))
+        if (previous["path"] == name and previous["wanted_sha256"] == item["before_sha256"]
+                and restore_progress(decoded(previous["original"]), wanted, observed)):
+            return previous["identity"]
+    edit_intent = safe_file(run / ("edit-intent-" + sha(name.encode()) + ".json"))
+    if edit_intent.exists():
+        previous = strict_json(edit_intent.read_text(encoding="utf-8"))
+        prospective = decoded(previous["wanted"])
+        if (previous["path"] == name and sha(prospective) == item["expected_sha256"]
+                and restore_progress(wanted or b"", prospective, observed)):
+            return previous["identity"]
+    raise ValueError("Target is outside the recorded write progress")
+
+
+def recorded_identity(run, name, item, intent):
+    if intent.exists():
+        previous = strict_json(intent.read_text(encoding="utf-8"))
+        if previous["path"] != name or previous["wanted_sha256"] != item["before_sha256"]:
+            raise ValueError("Restore intent differs from the approved target")
+        return previous["identity"]
+    forward = safe_file(run / ("edit-intent-" + sha(name.encode()) + ".json"))
+    if forward.exists():
+        previous = strict_json(forward.read_text(encoding="utf-8"))
+        if previous["path"] != name or sha(decoded(previous["wanted"])) != item["expected_sha256"]:
+            raise ValueError("Edit intent differs from the approved target")
+        return previous["identity"]
+    return None
+
+
+def restore_target(root, path, observed, wanted, *, intent=None, prior_identity=None):
+    if os.name == 'nt':
+        if wanted is None:
+            remove_windows_edit(root, path, sha(observed), identity=prior_identity)
+        else:
+            def before_write(stream):
+                identity = windows_edit_identity(stream)
+                if prior_identity is not None and identity != prior_identity:
+                    raise ValueError("Interrupted recovery target identity or ACL changed")
+                durable(intent, canonical({"path": path.relative_to(root).as_posix(),
+                                            "original": encoded(observed),
+                                            "wanted_sha256": sha(wanted),
+                                            "identity": identity}).encode())
+
+            write_edit(root, path, sha(observed) if observed is not None else None, wanted,
+                       before_write=before_write if intent is not None else None)
+    elif wanted is None:
+        path.unlink()
+    else:
+        durable(path, wanted)
+
+
+def restore(approval, expected_approval, *, evidence_parent=None, before_restore=None, on_restored=None):
     """Restore only approved targets from authenticated bytes under the existing lock."""
     if sha(canonical(approval).encode()) != expected_approval:
         raise ValueError("Recovery authorization digest mismatch")
@@ -223,14 +298,14 @@ def restore(approval, expected_approval):
     if not all(isinstance(approval[k], str) and approval[k].strip() for k in ("id", "operator_ref")):
         raise ValueError("Explicit operator recovery decision required")
     root = Path(approval["root"])
-    pointer, record, run = load(root)
+    pointer, record, run = load(root, evidence_parent=evidence_parent)
     profile = dict(record["profile"])
     profile["components"] = dict(profile["components"])
     profile["requirements"] = dict(profile["requirements"])
     with ExecutionBudget(approval["timeout_seconds"], max_attempts=1).activate():
         with exclusive_managed_run(Profile.load(profile)):
-            pointer, record, run = load(root)
-            expected = inspect(root)
+            pointer, record, run = load(root, evidence_parent=evidence_parent)
+            expected = inspect(root, evidence_parent=evidence_parent)
             for key in ("root", "task_id", "preimage_sha256", "observed_sha256", "ledger_sha256"):
                 if approval[key] != expected[key]:
                     raise ValueError("Recovery binding or observed state changed")
@@ -245,14 +320,23 @@ def restore(approval, expected_approval):
             if {k:v for k,v in source["files"].items() if k not in targets} != {
                     k:v for k,v in original["files"].items() if k not in targets}:
                 raise ValueError("External source drift requires manual review")
+            if before_restore is not None:
+                before_restore(current, before)
             prepared = []
             for name, item in targets.items():
                 path = scoped_path(root, name)
                 raw = path.read_bytes() if path.exists() else None
                 actual = sha(raw) if raw is not None else None
+                wanted = decoded(item["before"])
+                intent = safe_file(run / ("restore-intent-" + sha(name.encode()) + ".json"))
+                prior_identity = None
                 if actual not in (item["before_sha256"], item["expected_sha256"]):
-                    raise ValueError("Target differs from both authorized preimage and postimage")
-                prepared.append((path, raw, decoded(item["before"])))
+                    prior_identity = interrupted_target(run, name, raw, wanted, item, intent)
+                elif os.name == 'nt' and raw is not None:
+                    prior_identity = recorded_identity(run, name, item, intent)
+                if prior_identity is not None:
+                    assert_windows_edit_identity(root, path, actual, prior_identity)
+                prepared.append((path, raw, wanted, intent, prior_identity))
             receipt = run / ("recovery-" + sha(approval["id"].encode()) + ".json")
             if receipt.exists():
                 raise ValueError("Recovery authorization already consumed; inspect and authorize a new attempt")
@@ -261,18 +345,19 @@ def restore(approval, expected_approval):
             # Recheck the full observed state after receipt publication and before writes.
             if state(root, targets) != current:
                 raise ValueError("Source changed before recovery writes")
-            for path, observed, wanted in prepared:
+            for path, observed, wanted, intent, prior_identity in prepared:
                 checkpoint()
                 scoped_path(root, path.relative_to(root).as_posix())
                 if (path.read_bytes() if path.exists() else None) != observed:
                     raise ValueError("Target changed during recovery")
                 if wanted != observed:
-                    if wanted is None:
-                        path.unlink()
-                    else:
-                        durable(path, wanted)
+                    restore_target(root, path, observed, wanted, intent=intent, prior_identity=prior_identity)
+                elif prior_identity is not None:
+                    assert_windows_edit_identity(root, path, sha(observed), prior_identity)
             if state(root, targets) != before:
                 raise ValueError("Recovery postcondition failed; quarantine retained")
+            if on_restored is not None:
+                on_restored(current, before)
             durable(receipt, canonical({"status": "RESTORED", "authorization": approval,
                                        "authorization_sha256": expected_approval,
                                        "final_state": before}).encode())

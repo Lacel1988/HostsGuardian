@@ -39,7 +39,7 @@ def read_json(path):
     return value
 
 
-def main(argv=None):
+def main(argv=None, *, task_credential=None, task_deadline=None, checkpoint_step=None):
     started = time.monotonic()  # includes parsing, authorization and evidence preparation
     effective_args = list(sys.argv[1:] if argv is None else argv)
     diagnostic = {'--inspect', '--verify-evidence', '--verify-human-acceptance',
@@ -50,10 +50,12 @@ def main(argv=None):
     # trusted process is outside this boundary, as it is for the sealed loader.
     if sys.platform == 'win32' and (not flags & diagnostic or flags & privileged):
         from .windows_operator import require_operator
-        installed = Path('C:/ProgramData/HostsGuardianGovernancePilot/runtime/protected-orchestrator')
+        release_runtime = Path(__file__).parent.parent
         try:
             require_operator()
-            if Path(__file__).parent.parent != installed or not _protected_dispatch.get():
+            releases = Path(r'C:\ProgramData\HostsGuardianGovernancePilot\runtime\releases')
+            if (release_runtime.name != 'runtime' or release_runtime.parent.parent != releases
+                    or not _protected_dispatch.get()):
                 raise PermissionError('Protected launch required')
         except OSError:
             print(json.dumps({'status': 'BLOCK', 'reason': 'Use the protected HostsGuardian runtime to dispatch.'}))
@@ -144,6 +146,8 @@ def main(argv=None):
             if args.budget is None:
                 raise ValueError('Explicit G3 budget required')
             budget = ExecutionBudget.load(read_json(args.budget), started=started)
+            if task_deadline is not None:
+                budget.deadline = min(budget.deadline, task_deadline)
             budget.cancel = cancel
             token = active_budget.set(budget)
             checkpoint()
@@ -190,15 +194,25 @@ def main(argv=None):
         check_clear(Path(profile.root))
         review_plan = None
         if args.review_plan is not None:
-            from .reviewer import prepare
+            from .reviewer import check_packet_source, prepare
             review_plan = read_json(args.review_plan)
-            prepare(review_plan, worker, operation)  # deny invalid review permission before Developer dispatch
+            data = prepare(review_plan, worker, operation)  # deny invalid review permission before Developer dispatch
+            if _protected_dispatch.get() and operation.argv[:1] == ('owned-edits',):
+                check_packet_source(data, worker.operation_binding(operation), require_edit_manifest=True)
+        elif _protected_dispatch.get() and operation.argv[:1] in (('owned-edits',), ('project-check',)):
+            raise ValueError('Protected development requires a bound independent review plan before dispatch')
         if args.artifacts is None:
             raise ValueError('External fresh artifacts directory required')
         run = evidence_directory(profile.root, args.artifacts)
-        if sys.platform == 'win32':
+        if task_credential is not None:
+            from .windows_operator import Credential, OPERATOR_SID, token_sid
+            if (not _protected_dispatch.get() or type(task_credential) is not Credential
+                    or not task_credential.token or token_sid(task_credential.token) != OPERATOR_SID):
+                raise PermissionError('Live protected task credential required')
+        elif sys.platform == 'win32':
             from .windows_operator import Credential
-            purpose = ('HostsGuardian G2 - authorize the exact managed diff-check\n'
+            action = {'owned-edits': 'source edits', 'project-check': 'project check'}.get(operation.argv[0], 'diff-check')
+            purpose = ('HostsGuardian G2 - authorize the exact managed ' + action + '\n'
                        + str(profile.root) + '\nAuthorization SHA-256: '
                        + hashlib.sha256(args.authorization.read_bytes()).hexdigest())
             execution_scope.enter_context(Credential(purpose))
@@ -207,6 +221,7 @@ def main(argv=None):
         check_clear(Path(profile.root))
         run = evidence_directory(profile.root, args.artifacts)
         run.mkdir(parents=True, exist_ok=False)
+        worker.run_evidence = run
         evidence_phase = True
         summary_path = run / 'summary.json'
         checkpoint()
@@ -300,7 +315,8 @@ def main(argv=None):
                 cleanup_token = active_budget.set(None)
                 try:
                     with ExecutionBudget(10).activate():
-                        finish(recovery_root, success=recovery_success, reason=decision.reason_code)
+                        finish(recovery_root, success=recovery_success, reason=decision.reason_code,
+                               on_verified=checkpoint_step)
                 except (ExecutionFailure, ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError):
                     if recovery_success:
                         raise
