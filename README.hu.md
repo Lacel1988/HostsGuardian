@@ -1,74 +1,56 @@
-# HostsGuardian — V2.3.1 RC.2
+# HostsGuardian — V3 fejlesztési állapot
 
 **[English](README.md) | Magyar**
 
-A HostsGuardian DNS-szabálykezelő rendszer, önálló Linux DNS Engine-nel és Windows WPF Control Centerrel. A jogosult felhasználók domainblokkolást kezelhetnek úgy, hogy a mentett beállítás, a mért DNS-hatás és az alkalmazás működése külön értelmezhető marad.
+A HostsGuardian önálló Linux DNS Engine-ből, közös .NET Core policy- és identitásmodellből, valamint Windows WPF Control Centerből áll. Az Engine hajtja végre az engedélyezett szabályokat; a WPF hitelesített HTTPS-kapcsolaton kezel és olvas vissza állapotot.
 
-**Production státusz: COMMITTED / PARTIAL GO.** A master fejlesztési alapja az igazolt RC.2 forráscsomagból származik. Nem telepít új kiadást, és nem jelent teljes production acceptance-et.
+**Fejlesztési alap:** `dev/v3`, a megőrzött `04aa35a0e8a5ded5216475b0652253b4e15e6685` P1/B checkpointból. A P1/C migráció és ellenőrző build nem új termékkiadás.
 
-## Kiindulópontok
+**Dokumentált telepített kiadás:** `HG-2.3.1-v3-sync-e0708a1a-b88ad05aff18`. A 2026. november 17-i éles bizonyíték történeti referencia; a jelenleg futó production állapotot a november 28-i migráció nem ellenőrizte újra.
 
-- [Aktuális állapot és a következő fejlesztés alapja](docs/CURRENT_STATE.md)
-- [Architektúra és konfiguráció](docs/ARCHITECTURE.md)
-- [Ismert korlátok](docs/KNOWN_LIMITATIONS.md)
-- [Fejlesztési tervek](docs/ROADMAP.md)
-- [Kiadástörténet](docs/RELEASE_HISTORY.md)
-- [Friss ellenőrzések](docs/VALIDATION.md) · [Forráseredet és adatvédelmi vizsgálat](docs/RELEASE_PROVENANCE.md)
+## Megvalósított és igazolt képességek
 
-A részletes műszaki dokumentáció angol nyelvű; az aktuális állapot elsődleges leírása a CURRENT_STATE.md.
+- UDP/TCP DNS, globális és eszközszintű policy, revízióhoz kötött írás, tartós tárolás és audit.
+- 4-es policy-séma: a mentett domainlista és a végrehajtott tiltás külön állapot.
+- Hybrid fingerprinting, ideiglenes discovery-megfigyelések, infrastruktúra-bizonyítékok, explicit regisztráció és validált DeviceId-binding.
+- Engine-oldali Argon2id hitelesítés, lejáró munkamenetek, Admin/Operator/Observer jogosultságok.
+- WPF-belépés, pajzs/lakat animáció, Dashboard, eszközrészletek, Domain Block List és szerveroldali visszaolvasás.
 
-## Megvalósított képességek
+A november 17-i ellenőrzés globális policyt, hitelesített infrastruktúra-API-t, névmentést, validált kötést és egy eszközre korlátozott UDP/TCP tiltás–feloldást igazolt kontrollkéréssel. Ez nem bizonyít teljes hálózati lefedettséget. Az éles időzített eszközszabály, az újraindítás utáni névmegőrzés és a production Operator/Observer munkamenetek külön nyitott feladatok.
 
-- Linux UDP/TCP DNS-kiszolgálás, meglévő globális és eszközszintű szabálykiértékelés, tartós tárolás és audit.
-- 4-es policy-séma: a listában megőrzött domain és a tényleges tiltás külön állapot.
-- Engine-alapú Domain Block List: hatókörválasztás, keresés, hozzáadás, ki- és bekapcsolás a sor törlése nélkül, külön törlés. Az eszköznézet a globálisan örökölt tiltást is jelzi.
-- HTTPS management API, Engine-oldali Argon2id hitelesítés, lejáró munkamenetek és Admin/Operator/Observer jogosultságellenőrzés.
-- WPF-belépés, a meglévő pajzs/lakat animáció, Dashboard és domainkezelés.
-- Revízióhoz kötött írás és visszaolvasás, diagnosztikai és monitoring-adatnézetek.
+## Fejlesztés
 
-A globális tiltás és visszaállítás éles bizonyítékokkal rendelkezik. Az eszközszintű szabályok és szerepkörök megvalósultak, de a szelektív eszközszintű végrehajtás és az éles Operator/Observer munkamenetek külön nyitott acceptance-feladatok. Az elemzői API-szerződések nem bizonyítanak teljesen telepített és elfogadott AI-szolgáltatást.
+Az elsődleges munkaterület egy önálló C: repository saját Git-adminisztrációval. A GitHub verziókövetési remote, a D: történeti archívum és mentési tárhely; nincs kötelező C–D szinkronizáció. A pontos helyi útvonal a privát P1/C jelentésben szerepel.
 
-## Architektúra
-
-Az Engine hajtja végre az engedélyezett szabályokat. A WPF visszaolvasott állapotot és felhasználói vezérlést biztosít. A Linux monitoring megfigyel. Az AI elemez és javasol. A kliensek DNS-forgalma közvetlenül az Engine-hez jut; a WPF nem DNS-átjáró. A független szolgáltatás életciklusát a systemd kezeli. Részletek: [Architecture](docs/ARCHITECTURE.md).
-
-## Forrásstruktúra és build
-
-Az aktuális alapállapot a `rc2/source`; az izolált tesztek a `rc2/tests` és `rc2/migration-checks` könyvtárban vannak. A gyökér `HostsGuardian.sln` az **RC.2 hivatalos solutionje**, kizárólag RC.2 projektekkel és egyetlen aktuális WPF-fel. A régi gyökérprojekt-könyvtárak történeti forrásként, `README.LEGACY.md` jelöléssel maradnak meg; a régi solution a `legacy/HostsGuardian.PreRC2.sln` helyre került. A külön AI-fejlesztési ág nincs automatikusan beolvasztva.
-
-.NET 8 vagy kompatibilis SDK szükséges. A WPF-hez Windows desktop célzási és futtatási támogatás kell. A projektfájlokban rögzített csomagokat kell visszaállítani; a konszolidáció nem vezetett be új alkalmazásfüggőséget.
+A gyökér `HostsGuardian.sln` az aktív `rc2/source`, `rc2/tests` és `rc2/migration-checks` projekteket tartalmazza. A könyvtárnév történeti eredetet jelöl. A régi gyökérprojektek megőrzött történeti források.
 
 ```sh
-# Teljes hivatalos solution Windows alatt:
 dotnet build HostsGuardian.sln -c Release
-# Linux alatt is támogatott Engine-build:
-dotnet build rc2/source/HostsGuardian.DnsEngine/HostsGuardian.DnsEngine.csproj -c Release
-dotnet build rc2/source/HostsGuardian.Wpf/HostsGuardian.DesignPrototype.csproj -c Release
-dotnet run --project rc2/source/HostsGuardian.RegressionTests/HostsGuardian.RegressionTests.csproj -c Release
-dotnet run --project rc2/tests/IntegrationChecks.csproj -c Release -- ./rc2/test-output/integration
+dotnet run --project rc2/source/HostsGuardian.RegressionTests/HostsGuardian.RegressionTests.csproj -c Release --no-build
 ```
 
-Az Engine buildje és regressziói Windows és natív Linux alatt újonnan lefutottak. Windows alatt a WPF buildje és a tényleges WPF/loopback-HTTPS ellenőrzések is sikeresek. A forrásvizsgáló regressziókat a teljes checkoutból futtasd: két kifejezetten történeti WPF-teszt a megőrzött gyökérfájlokat használja. A kezdeti útvonalhibát és a javítást is a [Validation](docs/VALIDATION.md) dokumentálja.
+Friss Windows-ellenőrzés, **2026-11-28**, .NET SDK **9.0.301**:
 
-## Telepítés és konfiguráció alapjai
+| Ellenőrzés | Eredmény |
+| --- | --- |
+| Teljes Release build | PASS; 0 hiba, 7 figyelmeztetés |
+| Teljes regresszió | 375 tesztcsoport PASS |
+| Külön binding-automatizálás | 63 tesztcsoport PASS |
+| HTTPS/RBAC integráció | 100 ellenőrzés PASS |
+| WPF binding / fingerprinting | 21 / 29 ellenőrzés PASS |
+| Tényleges WPF és izolált HTTPS Engine | 96 ellenőrzés PASS |
+| Szintetikus schema3→4 migráció és visszaállítási másolat | 7 ellenőrzés PASS; 30 egyenértékű döntés |
 
-1. Előbb izolált ellenőrzés szükséges. Őrizd meg a korábbi működő Engine-t a hozzá tartozó policy-mentéssel együtt.
-2. Helyben biztosítsd a szolgáltatás tulajdonosát, a privát hitelesítési tárhelyet, management credentialt, TLS-tanúsítványt és privát kulcsot, valamint a policy és monitor útvonalait. Ezeket ne commitold.
-3. Az Engine konfigurációs környezeti változóit az [Architecture](docs/ARCHITECTURE.md) sorolja fel. Csak új telepítéskor inicializáld az első Admint, helyi terminálban, egyedi erős jelszóval. Meglévő userstore-t ne inicializálj újra.
-4. Őrizd meg a systemd védelmeit, és ellenőrizd a tényleges service-felhasználó hozzáférését. A véglegesített telepítés örökölt `Restart=on-failure` szabályt használ; ezt a véglegesítés Engine-újraindítás és policyírás nélkül ellenőrizte.
-5. A WPF meglévő kapcsolódási folyamatában állítsd be a HTTPS-origint, a megbízható tanúsítványt és a védett helyi credentialt. Engine-fiókkal jelentkezz be.
-6. A kliensek DNS-átállítása előtt ellenőrizd az API-visszaolvasást, az UDP/TCP DNS-t és a rollback feltételeit. Ez az ág nem telepít és nem állít routert.
+A tesztkészletek átfednek; számaik nem adhatók össze egyedi tesztszámként. Friss natív Linux- vagy éles acceptance-vizsgálat nem történt.
 
-A környezetfüggő telepítők, recovery-adatok és credentialek nem részei a publikációnak. A fenti lista előfeltételeket rögzít, nem univerzális, egyparancsos telepítőt.
+## Működési határok és tervek
 
-## Korlátok és tervek
+Az Orchestrator visszavont, **DETACHED / INACTIVE**. A történeti GOV-, Auditor- és gate-bizonyítékok megmaradnak. A migráció nem telepített és nem módosított éles policyt.
 
-A DNS-policy csak az Engine-hez eljutó kérésekre érvényesül. A cache, meglévő kapcsolatok, IPv6 DNS-választás és alternatív DNS/DoH befolyásolhatja az alkalmazások működését. Egyetlen domain nem feltétlenül képvisel egy teljes, többdomaines szolgáltatást. Részletek: [Known Limitations](docs/KNOWN_LIMITATIONS.md).
+Az **AiSeNa és a Service-Aware DNS Policy tervezett irány**, nem kész production képesség. A DNS-policy csak az Engine-hez eljutó kérésekre érvényesül; cache, IPv6, alternatív DNS és DoH befolyásolhatja az alkalmazások viselkedését. Privát mentés, tanúsítvány, hitelesítő és felhasználói adat nem kerül a repositoryba.
 
-**A Service-Aware DNS Policy és az AiSeNa fejlesztési irányok, nem kész production képességek.** Lásd: [Roadmap](docs/ROADMAP.md).
-
-A tisztított forrás a tesztnevek és a tesztútvonalak kezelése miatt szándékosan eltér a telepített RC.2 snapshotjától. Az eredeti release hash-ek megmaradtak. Egy korábbi személyhez köthető tesztmegjelenítési név továbbra is elérhető a Git-előzményekben; történetátírás nem történt. Lásd: [Provenance](docs/RELEASE_PROVENANCE.md).
+Részletek: [aktuális állapot](docs/CURRENT_STATE.md), [architektúra](docs/ARCHITECTURE.md), [Single Active Repository ADR](docs/ADR-0001-single-active-repository.md), [validáció](docs/VALIDATION.md), [korlátok](docs/KNOWN_LIMITATIONS.md), [roadmap](docs/ROADMAP.md).
 
 ## Licenc
 
-Lásd a [LICENSE.txt](LICENSE.txt) fájlt és a projektfájlokban hivatkozott csomagok licenceit.
+[LICENSE.txt](LICENSE.txt), valamint a projektfüggőségek licencei.

@@ -1,72 +1,86 @@
-# HostsGuardian — V2.3.1 RC.2
+# HostsGuardian — V3 development
 
 **English | [Magyar](README.hu.md)**
 
-HostsGuardian is a DNS policy system with an independent Linux DNS Engine and a Windows WPF Control Center. It helps authorized users manage domain blocking while keeping configuration, measured DNS effects and application behavior separate.
+HostsGuardian combines an independent Linux DNS Engine, shared .NET Core policy and identity models, and a Windows WPF Control Center. Authorized users manage DNS rules through authenticated HTTPS; the Engine owns enforcement and persistent state.
 
-**Production status: COMMITTED / PARTIAL GO.** The master development baseline is derived from the verified RC.2 source archive. It does not deploy a new release or claim complete production acceptance.
+**Development baseline:** `dev/v3`, derived from the preserved P1/B checkpoint `04aa35a0e8a5ded5216475b0652253b4e15e6685`. The P1/C workspace migration and its verification builds are not a production release.
+
+**Documented deployed release:** `HG-2.3.1-v3-sync-e0708a1a-b88ad05aff18`, with live functional evidence dated **2026-11-17**. The currently installed/running production state was **not reverified** during P1/C on 2026-11-28.
 
 ## Start here
 
-- [Current State and Next Development Baseline](docs/CURRENT_STATE.md)
+- [Current state and evidence boundaries](docs/CURRENT_STATE.md)
 - [Architecture and configuration](docs/ARCHITECTURE.md)
-- [Known Limitations](docs/KNOWN_LIMITATIONS.md)
-- [Roadmap](docs/ROADMAP.md)
-- [Release History](docs/RELEASE_HISTORY.md)
-- [New validation results](docs/VALIDATION.md) · [Provenance and privacy review](docs/RELEASE_PROVENANCE.md)
+- [Single Active Repository decision](docs/ADR-0001-single-active-repository.md)
+- [Validation results](docs/VALIDATION.md)
+- [Known limitations](docs/KNOWN_LIMITATIONS.md) · [Roadmap](docs/ROADMAP.md)
+- [Earlier release history](docs/RELEASE_HISTORY.md) · [Historical provenance/privacy review](docs/RELEASE_PROVENANCE.md)
 
-## Implemented capabilities
+## Capabilities and evidence
 
-- Linux UDP/TCP DNS processing, existing global/device policy evaluation, persistence and audit.
-- Policy schema v4 with saved-domain membership distinct from enforcement.
-- Engine-backed Domain Block List: scope selection, search, add, enable/disable without deleting the row, and separate deletion. Inherited global blocking is shown in device views.
-- HTTPS management API, Engine-side Argon2id authentication, expiring sessions and Admin/Operator/Observer authorization checks.
-- Windows WPF login, existing shield/unlock animation, Dashboard and domain management.
-- Revision-aware writes and readback, diagnostic and monitoring projections.
+- **DNS and policy:** UDP/TCP processing, global and device rules, revision-aware writes/readback, persistence, audit, and schema 4 saved-domain membership independent of enforcement.
+- **Identity:** hybrid fingerprinting, provisional discovery, infrastructure evidence, explicit registration and DeviceId binding. An observed hostname, address or inferred device category does not authorize device policy.
+- **Management security:** pinned HTTPS, Engine-owned Argon2id authentication, expiring sessions, and Admin/Operator/Observer authorization with device-scoped access.
+- **Windows control center:** login and shield/unlock animation, Dashboard, device details, Domain Block List and authoritative Engine readback.
+- **Diagnostics:** shared evidence and monitoring projections retain freshness, uncertainty and scope.
 
-Global block/restore has live evidence. Device-specific rules and roles are implemented, but live selective device enforcement and production Operator/Observer sessions remain separate acceptance gaps. Analyst-related contracts do not establish a deployed, fully accepted AI service.
+The November 17 record demonstrates global DNS policy, an authenticated infrastructure API, device-name saving, validated DeviceId binding, and one device-scoped block/unblock case over UDP/TCP with a control query. This is bounded historical evidence, not universal client coverage. Live scheduled device rules, name persistence after production restart, and production Operator/Observer sessions remain separate acceptance work.
 
 ## Architecture
 
-The Engine executes authorized rules. WPF presents readback and user controls. Linux monitoring observes. AI analyzes and suggests. Clients send DNS directly to the Engine; WPF is not a DNS gateway. Systemd manages the independent service lifecycle. See [Architecture](docs/ARCHITECTURE.md).
+| Component | Responsibility |
+| --- | --- |
+| Core | Shared policy, identity, security and diagnostic contracts/services |
+| Linux DNS Engine | Executes authorized rules; owns DNS, policy persistence, HTTPS management and authorization |
+| Windows WPF | Presents readback and authenticated controls; never becomes a DNS gateway |
+| Linux monitoring | Observes runtime evidence without independent policy authority |
+| AiSeNa / AI direction | Planned analysis and suggestions; no completed production integration or autonomous write authority is claimed |
 
-## Source layout and build
+Clients send DNS directly to the Engine. Systemd owns the Linux service lifecycle. The **Development Orchestrator is retired, DETACHED / INACTIVE**; normal development uses Git and .NET directly. Historical Orchestrator/Auditor material remains preserved.
 
-The current baseline is `rc2/source`; isolated suites are `rc2/tests` and `rc2/migration-checks`. The root `HostsGuardian.sln` is the **official RC.2 solution**, containing only RC.2 projects and one current WPF. Older root-level project directories are retained historical source, explicitly marked `README.LEGACY.md`; their solution is preserved as `legacy/HostsGuardian.PreRC2.sln`. The separate AI development branch is not merged.
+## Develop and validate
 
-Use .NET 8 or a compatible SDK. WPF requires Windows desktop targeting/runtime support. Restore the package references pinned in the projects; no new application dependency was introduced by consolidation.
+Use the single independent canonical checkout and open its root `HostsGuardian.sln` in the editor/Codex workspace. Its Git administration is local to that checkout. GitHub stores reviewed source history; private backups preserve runtime data and historical artifacts. A second active repository or C–D synchronization is not required.
+
+Active projects remain under `rc2/source`; the directory name records their origin, not the current feature level. The root solution also includes `rc2/tests` and `rc2/migration-checks`. Root-level projects marked `README.LEGACY.md` and `legacy/HostsGuardian.PreRC2.sln` remain historical; some source-inspection regressions require the complete checkout.
+
+P1/C was built with **.NET SDK 9.0.301** and .NET 8 runtimes. WPF requires Windows Desktop support. The Engine targets .NET 8 and supports Linux; this migration's fresh executions were on Windows.
 
 ```sh
-# Full official solution on Windows:
 dotnet build HostsGuardian.sln -c Release
-# Engine-only build also supported on Linux:
+dotnet run --project rc2/source/HostsGuardian.RegressionTests/HostsGuardian.RegressionTests.csproj -c Release --no-build
+dotnet run --project rc2/source/HostsGuardian.RegressionTests/HostsGuardian.RegressionTests.csproj -c Release --no-build -- --binding-automation-tests
+# Engine-only build on Linux:
 dotnet build rc2/source/HostsGuardian.DnsEngine/HostsGuardian.DnsEngine.csproj -c Release
-dotnet build rc2/source/HostsGuardian.Wpf/HostsGuardian.DesignPrototype.csproj -c Release
-dotnet run --project rc2/source/HostsGuardian.RegressionTests/HostsGuardian.RegressionTests.csproj -c Release
-dotnet run --project rc2/tests/IntegrationChecks.csproj -c Release -- ./rc2/test-output/integration
 ```
 
-Engine build/regressions were newly run on Windows and native Linux. WPF build and real WPF/loopback-HTTPS checks passed on Windows. Run source-inspection regressions from the complete checkout: two explicitly historical WPF checks use retained root-level files. Detailed results and the initial layout failure are in [Validation](docs/VALIDATION.md).
+Fresh isolated P1/C validation, **2026-11-28**:
 
-## Installation and configuration basics
+| Suite | Result |
+| --- | --- |
+| Full solution Release build | PASS; 0 errors, 7 warnings |
+| Full Core/Engine/policy/discovery regression | 375 groups PASS |
+| Additional binding automation | 63 groups PASS |
+| HTTPS/RBAC integration | 100 checks PASS |
+| WPF binding / fingerprinting | 21 / 29 checks PASS |
+| Actual WPF against isolated HTTPS Engine | 96 checks PASS |
+| Synthetic schema 3→4 migration and rollback copy | 7 checks PASS; 30 equivalent decisions |
 
-1. Validate in isolation and keep the previous working Engine together with its matching policy backup.
-2. Locally provision service ownership, private authentication storage, a management credential, TLS certificate/private key, policy and monitor paths. Never commit those files.
-3. Configure the Engine using the environment variables in [Architecture](docs/ARCHITECTURE.md). For a new installation only, initialize the first Admin locally with a unique strong password. Do not reinitialize an existing store.
-4. Preserve systemd sandbox restrictions and verify actual service-user access. The committed deployment uses inherited `Restart=on-failure`; finalization verified this without an Engine restart or policy write.
-5. Configure WPF's HTTPS origin, enrolled certificate and protected local credential through the existing connection workflow. Authenticate with an Engine account.
-6. Verify API readback, UDP/TCP DNS and rollback readiness before directing clients to the resolver. This branch neither deploys nor changes router settings.
+Suites overlap; their counts are not a unique-test total. See [Validation](docs/VALIDATION.md) for scope, warnings and reproduction limits.
 
-Environment-specific installers, recovery data and credentials are deliberately excluded. These are configuration prerequisites, not a portable one-command deployment recipe.
+## Installation and data boundaries
+
+Provision deployment credentials, TLS material, private authentication storage and policy separately. Use the existing connection/bootstrap workflows; never initialize an existing userstore again. Preserve systemd restrictions and verify service-user access. Deployment, restart, rollback and directing clients to a resolver require their own authorization and acceptance.
+
+No private runtime data, production credentials, user data or old build caches are needed to build this checkout. Migration fixtures and detailed local evidence are outside the repository.
 
 ## Limits and plans
 
-DNS policy applies only to queries reaching the Engine. Caches, existing connections, IPv6 resolver selection and alternative DNS/DoH can affect application results. A single domain does not represent a complete multi-domain service. See [Known Limitations](docs/KNOWN_LIMITATIONS.md).
+DNS rules affect queries reaching the Engine. Caches, existing connections, IPv6 resolver selection and alternative DNS/DoH affect application behavior. One blocked domain does not establish complete service blocking.
 
-**Service-Aware DNS Policy and AiSeNa are roadmap directions, not completed production capabilities.** See [Roadmap](docs/ROADMAP.md).
-
-The cleaned source deliberately differs from the deployed RC.2 snapshot in fixture naming and test-path infrastructure. Original release hashes remain recorded. An older personal test-display label remains in Git ancestry; history has not been rewritten. See [Provenance](docs/RELEASE_PROVENANCE.md).
+**Service-Aware DNS Policy and AiSeNa remain planned work.** The separate AI branch is not automatically merged. Historical release artifacts and source manifests remain preserved; an ordinary build at a new path is not a claim of bit-identical release reproduction. Public history retains previously reviewed privacy residue; it has not been rewritten.
 
 ## License
 
-See [LICENSE.txt](LICENSE.txt) and the licenses of the package references declared in the projects.
+See [LICENSE.txt](LICENSE.txt) and the licenses of the declared package dependencies.

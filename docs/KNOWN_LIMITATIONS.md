@@ -2,7 +2,7 @@
 
 ## Production acceptance
 
-Status remains **COMMITTED / PARTIAL GO**. Live Admin authentication and global block/restore have evidence. Production Operator/Observer sessions are **NOT TESTED — no applicable accounts**. New isolated RBAC passes do not substitute for those sessions. Device-specific policy and identity support exist, but exclusive live enforcement and unaffected-control-client acceptance require their own controlled test.
+Historical RC.2 records retain their COMMITTED / PARTIAL GO scope. The November 17 V3 release record additionally demonstrates one device-scoped UDP/TCP block/unblock case with a control query. It does not establish universal client coverage. Production Operator/Observer sessions, live scheduled device rules and device-name persistence after production restart remain separate acceptance work. Current production state was not reverified during P1/C; isolated passes do not substitute for live acceptance.
 
 ## DNS coverage and application behavior
 
@@ -20,6 +20,6 @@ Activity, Security Insights and the AI analyst require further intended-environm
 
 ## Source packaging and history
 
-This is a deliberate derivative of RC.2, not byte-identical deployed source. Full-checkout regressions include two explicitly historical WPF source checks; the portable RC.2 Engine check now resolves its own source correctly. The imported layout builds and tests successfully with that documented dependency. Bit-for-bit binary reproducibility and portable one-command deployment are not claimed.
+The active V3 checkpoint derives from RC.2; its preserved release references and current validation are distinguished in [Current State](CURRENT_STATE.md). Full-checkout regressions include two explicitly historical WPF source checks; the portable RC.2 Engine check now resolves its own source correctly. The imported layout builds and tests successfully with that documented dependency. Bit-for-bit binary reproducibility and portable one-command deployment are not claimed.
 
-An older personal test-display label remains in public Git ancestry. Current files are cleaned; history is preserved. [Provenance](RELEASE_PROVENANCE.md) records this residual exposure and the intentional deltas.
+An older personal test-display label remains in public Git ancestry. The P1/B checkpoint received a scoped publication review; history is preserved. [Provenance](RELEASE_PROVENANCE.md) records this residual exposure and the intentional deltas.

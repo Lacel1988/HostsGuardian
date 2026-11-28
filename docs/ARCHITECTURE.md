@@ -1,4 +1,6 @@
-# RC.2 Architecture
+# HostsGuardian V3 Architecture
+
+The active source remains in the rc2 directory. See [Current State](CURRENT_STATE.md) for current evidence and [ADR-0001](ADR-0001-single-active-repository.md) for the independent development workspace. The Development Orchestrator is retired and inactive; historical runtime rules are retained for later compatibility review.
 
 ## Responsibilities
 

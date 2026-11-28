@@ -1,10 +1,18 @@
-# Roadmap â€” Planned Work
+# Roadmap — Planned Work
 
-This page describes future work, not completed RC.2 functionality. Current implementation and evidence belong in [Current State](CURRENT_STATE.md).
+Updated for the V3 development baseline, 2026-11-28. This page describes future work, not completed product capabilities. Current evidence belongs in [Current State](CURRENT_STATE.md).
 
-## Release foundation
+## Development foundation and phase boundaries
 
-Pin the verified master commit after the approved consolidation fast-forward. Preserve original provenance and the historical privacy-residue disclosure. Complete separately controlled role and device-enforcement acceptance before broadening claims.
+P1/B preserved the reviewed source checkpoint locally and on GitHub. P1/C establishes one independent canonical development repository, validates builds and isolated regressions, and updates the project description and [Single Active Repository ADR](ADR-0001-single-active-repository.md).
+
+P1/D and P2 require separate authorization and their detailed approved scope. They are not executed automatically by P1/C. Preserve historical worktrees, backups, release artifacts and evidence; do not make a second active repository or C–D synchronization a prerequisite.
+
+The Development Orchestrator stays DETACHED / INACTIVE through P0–P7. P7 assesses legacy compatibility, P8 redesigns the Orchestrator, and P9 performs controlled reintegration. Existing GOV, RBAC, DeviceId, policy and privacy requirements remain in force.
+
+## Product acceptance still required
+
+Retain the November 17 bounded live device-policy evidence without generalizing it to all clients. Separately validate live scheduled device rules, device-name persistence after production restart, production Operator/Observer sessions and broader intended-environment acceptance. These tasks need their own production authorization.
 
 ## Service-Aware DNS Policy
 
@@ -20,4 +28,4 @@ Validate Activity, Security Insights and analyst projections in the intended env
 
 ## Separate AI branch
 
-The prior AI development branch is divergent, unmerged work. Review its contracts and tests independently; do not treat it as an automatic continuation of the production RC.2 source.
+The prior AI development branch is divergent, unmerged work. Review its contracts and tests independently; do not treat it as an automatic continuation of the active V3 baseline.

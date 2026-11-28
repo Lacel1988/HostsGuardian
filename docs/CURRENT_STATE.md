@@ -1,31 +1,71 @@
-# Current State — V2.3.1 RC.2 Derived Master Baseline
+# Current State — V3 development baseline
 
-## Status and authority
+Updated: 2026-11-28, P1/C.
 
-**Production: COMMITTED / PARTIAL GO.** Master integration is explicitly approved after fresh verification gates; the official development baseline is the cleaned, tested RC.2 derivative. It does not replace production binaries. The authenticated RC.2 archive/manifests, preserved operational audits and finalization receipt establish release provenance. Environment-specific evidence remains private.
+## Source and release identities
 
-| Area | Implemented | Evidence and remaining boundary |
+The active development branch is `dev/v3`, starting from the P1/B checkpoint:
+
+- Commit: `04aa35a0e8a5ded5216475b0652253b4e15e6685`
+- Tree: `da81bd3f1a5abc8947cba451ab96499153fdb97d`
+- Parent: `e0708a1a328aa70bcfff5d527631496ca8405c71`
+- Historical branch: `codex/p1-checkpoint-20261128-e0708a1`
+
+The checkpoint contains 672 tracked files and preserves the 97 reviewed development changes. P1/C changes the workspace arrangement and project documentation; it does not rewrite that checkpoint or make `master` the current V3 development branch.
+
+The separately documented deployed release is `HG-2.3.1-v3-sync-e0708a1a-b88ad05aff18`, informational version `2.3.1-hybrid-v3-sync+e0708a1a.b88ad05aff18`, policy schema 4. Its original SDK was .NET 9.0.301. The release record, source manifest, packages, switch/build scripts and test evidence remain preserved privately.
+
+## Capabilities and acceptance boundaries
+
+| Area | Current implementation/evidence | Remaining boundary |
 | --- | --- | --- |
-| Linux Engine | Independent UDP/TCP DNS, HTTPS management, persistence, audit and diagnostics | Prior live DNS/API/finalization evidence; new Windows/Linux builds and isolated suites pass |
-| Windows WPF | Login, existing shield/unlock animation, Dashboard and Domain Block List | Prior human acceptance; new Windows build and 44 actual WPF/loopback-HTTPS checks plus restart persistence pass |
-| DNS policy | Schema v4; saved membership separate from enforcement; global/device models | Global live block/restore and final policy-content restoration evidenced; new synthetic migration checks pass |
-| Device identity | Registration, validated bindings and evidence mechanisms | Storage/identity support is implemented; exclusive live device enforcement remains unproven by global tests |
-| Authentication/RBAC | Engine-owned Argon2id, expiring sessions, Admin/Operator/Observer checks | Live Admin verified; new isolated role/API checks pass; production Operator/Observer NOT TESTED — no applicable accounts |
-| AI integration | Analyst contracts/routes and separate development work | Full production analyst behavior/deployment not established; divergent AI branch is not merged |
-| Linux monitoring | Diagnostic observations/projections | This baseline does not establish a newly accepted standalone GTK4 GUI |
+| Core / Engine | Shared policy and identity; independent UDP/TCP DNS, HTTPS, persistence and diagnostics | Fresh P1/C regression is isolated Windows evidence |
+| WPF | Login, animation, device details, block list, role-aware controls and authoritative readback | Actual isolated WPF tests pass; no new production/native multi-monitor acceptance |
+| Hybrid identity | Provisional observations, fingerprinting, explicit registration, infrastructure discovery, validated DeviceId binding | Inferred category/hostname/IP never substitutes for authorized identity |
+| Policy | Schema 4, global/device rules, saved membership and schedule models | A bounded live per-device case was demonstrated on November 17; live scheduling remains pending |
+| Authentication / RBAC | Engine-owned Argon2id and sessions; Admin/Operator/Observer boundaries | Fresh isolated roles pass; production Operator/Observer sessions remain unverified |
+| AI / monitoring | Diagnostic and analyst contracts and historical development material | AiSeNa and service-aware policy are planned; no completed AI service or newly accepted GTK4 monitor is claimed |
+| Development Orchestrator | Retained source and historical GOV/Auditor evidence | DETACHED / INACTIVE; no normal-development dependency |
 
-## Source and publication baseline
+The November 17 switch-over record documents automatic rollback on the initial attempt and successful retry, UDP/TCP DNS, global policy, authenticated infrastructure readback, device-name saving, validated binding and a scoped block/unblock with a control query. Name persistence after production restart and live scheduled device rules were still pending. **Current production installation/process state remains UNVERIFIED in P1/C.** Earlier RC.2 “COMMITTED / PARTIAL GO” records retain their historical scope; they are not a new V3 acceptance decision.
 
-Use the root `HostsGuardian.sln`, which references only `rc2/` projects. The official Engine project is `rc2/source/HostsGuardian.DnsEngine/HostsGuardian.DnsEngine.csproj`; the sole current WPF project is `rc2/source/HostsGuardian.Wpf/HostsGuardian.DesignPrototype.csproj`. The old solution is preserved under `legacy/`, and old project directories are explicitly historical. The source archive was verified, selected members imported byte-exactly, then explicitly approved privacy-only fixture naming and test-layout corrections applied. Original hashes and all deltas are in [Provenance](RELEASE_PROVENANCE.md). No application dependency or policy-priority change was introduced.
+## Workspace and local configuration
 
-The original AI branch and all 69 uncommitted entries were preserved. Its newer-looking files are not presumed to be RC.2 and are not merged. Historical root projects remain explicit legacy material, including two static WPF source checks; the actual RC.2 WPF is covered separately by executable tests.
+The canonical checkout is independent and uses its own Git directory, without alternates or D: object-store dependencies. Exact local paths and restore mapping are in the private P1/C report. See [ADR-0001](ADR-0001-single-active-repository.md).
 
-The current tip has neutral synthetic fixture names. A personal test-display label remains in existing public ancestry. It is a historical privacy residue, not a production credential; no history rewrite or force push was performed. See the separate review in [Provenance](RELEASE_PROVENANCE.md).
+Open the root `HostsGuardian.sln` from that checkout in Codex/VS Code. Active projects remain under `rc2/`; old root projects and the legacy solution remain historical source references. The `rc2/Directory.Build.props` boundary prevents accidental inheritance of the legacy root version defaults. Migration-checks remains part of the active solution.
 
-## Verification scope
+No production configuration, credentials, certificates, user data or old build cache was required for restoration. Normal dependency restore succeeded. No project-path or global SDK/NuGet configuration change was required.
 
-[Validation](VALIDATION.md) records newly run builds/regressions separately from historical live acceptance. Initial isolated Linux source-root failure and the corrected retest are retained. This is source-level buildability and functional regression evidence, not bit-for-bit reproduction of shipped binaries, a native DPI acceptance rerun or new production role/device acceptance.
+## Fresh P1/C validation
 
-## Next Development Baseline
+Windows, SDK 9.0.301, .NET/ASP.NET Core/Windows Desktop 8.0.17:
 
-Start from the verified GitHub `master` head after the authorized fast-forward integration. Resolve and pin its real Git SHA from the remote ref; the short source-content prefix is not a commit. Pin the derived source-tree SHA-256 in `rc2/PROVENANCE.json`, retain original RC.2 identities, and carry forward COMMITTED / PARTIAL GO qualifications, device/role/monitoring/analyst gaps and historical privacy residue. The separate AI branch requires independent review. Service-Aware DNS Policy and AiSeNa remain roadmap work.
+- Release solution build: PASS, 0 errors and 7 warnings.
+- Full regressions: 375 groups PASS, equal to the historical 375-group reference.
+- Additional binding automation: 63 groups PASS.
+- HTTPS/RBAC integration: 100 checks PASS.
+- WPF binding/fingerprinting: 21/29 checks PASS.
+- Actual WPF with isolated HTTPS Engine: 96 checks PASS.
+- Synthetic schema 3→4 migration/rollback copy: 7 checks PASS, 30 equivalent decisions.
+
+Counts overlap and are not a unique-test total. Detailed scope is in [Validation](VALIDATION.md). Historical November WPF counts refer to different dated evidence; the current checkout's 96-check run is reported separately.
+
+## Integrity and reproducibility
+
+| Layer | P1/C conclusion |
+| --- | --- |
+| Source content | Exact checkpoint commit/tree; 672 tracked files. 195 raw checkout differences were verified as CRLF/LF only |
+| Preserved release artifacts | Package manifests verified: Engine 9/9, WPF 7/7, diagnostic 14/14 |
+| New build | Ordinary Release build succeeds at the canonical path; remains a development candidate |
+| Bit-identical release reproduction | Not attempted or claimed in P1/C; historical equality required fixed publish-obj path, SDK and release flags/version |
+| Functional equivalence | Existing isolated suites pass; bounded to exercised behavior |
+| Installed/running system | Not reverified or changed |
+
+New Engine/WPF DLLs have a development informational version and new generated-file paths. The migration build also differs from the historical RID-specific publish/PathMap/CI invocation. Its differing hashes cannot establish source corruption or isolate the effect of the path alone.
+
+The release script and fixed-path reproduction record document the original SDK, versions and flags. The checkout has no global.json or package lock file; reproducibility across arbitrary future SDK/dependency resolution is not guaranteed. The shared source manifest does not cover every build input (notably the build props boundary and migration-checks). Preserve the complete checkpoint and build evidence as well.
+
+## Next work
+
+P1/C does not authorize P1/D or P2. Continue those only after a separate decision. P7 compatibility analysis, P8 Orchestrator redesign and P9 controlled reintegration must use ADR-0001. Historical AI branches are not automatically merged; reviewed privacy residue remains in public history.

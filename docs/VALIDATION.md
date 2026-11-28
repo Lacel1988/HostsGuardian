@@ -1,4 +1,58 @@
-# Baseline Validation
+# Validation — V3 workspace migration and historical records
+
+## P1/C — 2026-11-28, newly executed
+
+The independent canonical checkout started at commit `04aa35a0e8a5ded5216475b0652253b4e15e6685`, tree `da81bd3f1a5abc8947cba451ab96499153fdb97d`. A GitHub clone and full Git fsck passed before and after promotion. Its own Git directory has no alternates or common-directory dependency on the old worktrees.
+
+| Check | Environment | Result |
+| --- | --- | --- |
+| Full active solution, Release | Windows, SDK 9.0.301 | PASS; 0 errors, 7 warnings |
+| Full Core/Engine/policy/discovery suite | Windows, .NET 8.0.17 | 375 groups PASS |
+| Separate binding-automation suite | Windows | 63 groups PASS |
+| Pinned loopback HTTPS/RBAC integration | Windows | 100 checks PASS |
+| WPF binding identity / fingerprinting | Windows Desktop 8.0.17 | 21 / 29 checks PASS |
+| Actual WPF with private loopback HTTPS Engine | Windows | 96 checks PASS |
+| Synthetic schema 3→4 migration and rollback copy | Windows | 7 checks PASS; 30 equivalent policy decisions |
+
+The full regression count matches the historical 375-group reference. The separate suites overlap; do not sum them as unique tests. Earlier 351/79/44 consolidation counts below and the November 16 WPF 91-check record belong to older snapshots/evidence. The present V3 suites include later identity/infrastructure checks. No test expectation or product logic was changed during P1/C.
+
+The seven build warnings are six CA1416 platform-analysis warnings in Core AdminService and one CS4014 unawaited-call warning in WPF EngineUI. They are recorded, not suppressed or fixed as part of migration.
+
+### Isolation and execution
+
+Commands ran from the complete canonical checkout:
+
+```sh
+dotnet build HostsGuardian.sln -c Release --nologo
+dotnet run --project rc2/source/HostsGuardian.RegressionTests/HostsGuardian.RegressionTests.csproj -c Release --no-build
+dotnet run --project rc2/source/HostsGuardian.RegressionTests/HostsGuardian.RegressionTests.csproj -c Release --no-build -- --binding-automation-tests
+dotnet run --project rc2/tests/IntegrationChecks.csproj -c Release --no-build -- <private-output-directory>
+dotnet run --project rc2/migration-checks/MigrationChecks.csproj -c Release --no-build -- <synthetic-schema3.json> <new-private-output-directory>
+```
+
+The existing WPF executable verification modes `--verify-binding-identity`, `--verify-fingerprinting` and `--verify-rbac` were used. The integrated run used the existing `--wpf-fixture` server, synthetic credentials and an ephemeral loopback HTTPS port. The owned fixture and WPF processes exited after validation. Raw fixtures, logs and screenshots are private local evidence outside Git.
+
+The migration input was synthetic: one device, a global rule and a device rule. Seven assertions and 30 decision comparisons passed without input writes. No old Engine DLL or real userstore was supplied; optional previous-binary/userstore checks were not run. This is an offline fixture rollback copy, not a production rollback.
+
+No native Linux rerun, production Engine/WPF restart, live DNS-policy change, Orchestrator activation or production deployment occurred.
+
+### Preservation and reproducibility
+
+The old target's 1,933 files matched the P1/B inventory and backup before intact archival renaming. The clone's 672-file tree matched the checkpoint. Its 195 raw checkout byte differences against the old worktree were verified as CRLF/LF only.
+
+Preserved release package SHA-256 manifests passed: Engine 9/9, WPF 7/7, diagnostic 14/14. The source manifest and build/switch scripts retained their recorded hashes.
+
+The historical release `HG-2.3.1-v3-sync-e0708a1a-b88ad05aff18` used informational version `2.3.1-hybrid-v3-sync+e0708a1a.b88ad05aff18`, SDK 9.0.301, deterministic/CI flags, PathMap, explicit RIDs and a fixed publish-obj path. Historical same-path rebuilds matched; changed generated-file paths did not.
+
+P1/C performed an ordinary Release development build at the new path, with a development informational version. Differing DLL hashes are expected from these changed inputs and are not a source-integrity failure. This run does not isolate path effects or establish bit-identical release reproduction. No historical release package was overwritten. There is no repository SDK or dependency lock guaranteeing arbitrary future resolution.
+
+---
+
+## Historical RC.2 consolidation record
+
+The following sections preserve the earlier consolidation evidence. “Newly run” in that historical record referred to that consolidation, not P1/C.
+
+### Historical baseline validation
 
 ## Newly run for this consolidation
 
