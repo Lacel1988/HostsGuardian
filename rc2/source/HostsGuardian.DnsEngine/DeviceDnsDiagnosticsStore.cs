@@ -16,6 +16,9 @@ public sealed class DeviceDnsDiagnosticsStore
     private readonly object _gate=new();
     private readonly Dictionary<string,Row> _rows=new();
     private long _evicted;
+    // Composition installs the existing cache projection; invoked after releasing the counter gate.
+    internal Func<LanDeviceObservation[], FullDnsPolicy, DateTimeOffset, LanDeviceObservation[]> ProjectLan { get; set; }
+        = (rows, policy, now) => HostsGuardian.Core.Services.DeviceIdentityProjection.Apply(rows, policy, now);
     private static void Increment(long[] counts,int index) { if(counts[index]<long.MaxValue) counts[index]++; }
     private void Purge(DateTimeOffset now)
     {
@@ -67,7 +70,12 @@ public sealed class DeviceDnsDiagnosticsStore
     public DeviceDiagnosticsSnapshot Snapshot(FullDnsPolicy policy,string instance,long? revision,DateTimeOffset now)
     {
         // Passive OS/provider I/O must never hold the DNS counter hot-path lock.
-        var network=HostsGuardian.Core.Services.PassiveIdentityEvidence.Read();
+        return Snapshot(policy, instance, revision, now, HostsGuardian.Core.Services.PassiveIdentityEvidence.Read());
+    }
+    internal DeviceDiagnosticsSnapshot Snapshot(FullDnsPolicy policy, string instance, long? revision, DateTimeOffset now,
+        NetworkIdentityEvidence[] network)
+    {
+        DeviceDiagnosticsSnapshot snapshot;
         lock(_gate)
         {
             Purge(now);
@@ -86,9 +94,10 @@ public sealed class DeviceDnsDiagnosticsStore
                 return new DeviceDnsDiagnostic(row.TrackingId,row.DeviceId,row.State,name!,evidence,row.Address,row.First,row.Last,
                     row.LastDns,row.Received,new(totals[0],totals[1],totals[2],totals[3],totals[4],totals[5],totals[6],totals[7],totals[8])) {NetworkEvidence=observed,DeviceType=registration?.Metadata?.Type ?? ""};
             }).ToArray();
-            var lan=HostsGuardian.Core.Services.LanObservationStore.Shared.Observe(network,now);
-            return new(1,instance,now,revision,WindowSeconds,MaximumSources,_evicted,devices)
-                {LanDevices=HostsGuardian.Core.Services.DeviceIdentityProjection.Apply(HostsGuardian.Core.Services.LanObservationStore.Correlate(lan,devices),policy),DiscoveryStatus=HostsGuardian.Core.Services.LanDiscoveryRefresh.LastReport+" "+HostsGuardian.Core.Services.FingerprintDiscovery.LastReport};
+            snapshot = new(1,instance,now,revision,WindowSeconds,MaximumSources,_evicted,devices)
+                {LanDevices=[],DiscoveryStatus=HostsGuardian.Core.Services.LanDiscoveryRefresh.LastReport+" "+HostsGuardian.Core.Services.FingerprintDiscovery.LastReport};
         }
+        var lan = HostsGuardian.Core.Services.LanObservationStore.Shared.Observe(network, now);
+        return snapshot with { LanDevices = ProjectLan(HostsGuardian.Core.Services.LanObservationStore.Correlate(lan, snapshot.Devices), policy, now) };
     }
 }

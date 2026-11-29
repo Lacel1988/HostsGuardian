@@ -93,6 +93,8 @@ public sealed class EngineDiagnostics
     private readonly object _snapshotGate = new(); private readonly Process _process = Process.GetCurrentProcess();
     private TimeSpan _previousCpu; private long _previousTicks; private double? _cpu;
     public OperationalHealth Health { get; }
+    internal void UseInfrastructureProjection(Func<LanDeviceObservation[], FullDnsPolicy, DateTimeOffset, LanDeviceObservation[]> projection) =>
+        _telemetry.Devices.ProjectLan = projection;
     public EngineDiagnostics(EngineRuntimeStatus status, DnsTelemetry telemetry, string instance, HealthDefaults? defaults = null)
     { _status = status; _telemetry = telemetry; _instance = instance; Health = new(instance, defaults); }
     public EngineDiagnosticsSnapshot Snapshot()

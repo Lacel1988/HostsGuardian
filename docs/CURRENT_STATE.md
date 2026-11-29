@@ -75,3 +75,7 @@ The release script and fixed-path reproduction record document the original SDK,
 ## Next work
 
 P1/C does not authorize P1/D or P2. Continue those only after a separate decision. P7 compatibility analysis, P8 Orchestrator redesign and P9 controlled reintegration must use ADR-0001. Historical AI branches are not automatically merged; reviewed privacy residue remains in public history.
+
+## P3/B — 2026-11-29
+
+See [P3/B corrections and release candidate report](P3B-CORRECTIONS-REPORT.md). Shared Engine router-name projection and bounded capacity diagnostics passed isolated Windows/native Linux checks. New release packaging and verified WPF launcher are prepared; no production switching occurred. Earlier P3-not-started statements describe their original checkpoint.

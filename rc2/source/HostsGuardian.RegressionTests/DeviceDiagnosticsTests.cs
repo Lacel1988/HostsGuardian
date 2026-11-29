@@ -83,11 +83,12 @@ internal static class DeviceDiagnosticsTests
         });
         test("Local device publication remains bounded owner-only without raw domains or credentials",()=>
         {
-            var engine=new DnsProxyServer(new RuleStore("device-publisher-fixture"),new EngineConfig());var now=DateTimeOffset.UtcNow;
+            var privatePath=Path.Combine(directory,"private-credential-sentinel");
+            var engine=new DnsProxyServer(new RuleStore("device-publisher-fixture"),new EngineConfig {CredentialPath=privatePath});var now=DateTimeOffset.UtcNow;
             engine.RequestProcessor.ObserveCapacityDrop(new(DnsTransport.Udp,"192.0.2.1",1,now,null));
             var path=Path.Combine(directory,"device-monitor.json");new LocalMonitorStatusPublisher(engine.RuntimeStatus,path).PublishOnce();
             var json=File.ReadAllText(path);using var document=JsonDocument.Parse(json);
-            Check(document.RootElement.GetProperty("diagnostics").GetProperty("devices").GetProperty("devices").GetArrayLength()==1 && new FileInfo(path).Length<131072 && !json.Contains("fixture.invalid") && !json.Contains("credential",StringComparison.OrdinalIgnoreCase),"Publisher leaked query/security state or omitted device evidence");
+            Check(document.RootElement.GetProperty("diagnostics").GetProperty("devices").GetProperty("devices").GetArrayLength()==1 && new FileInfo(path).Length<131072 && !json.Contains("fixture.invalid") && !json.Contains(privatePath,StringComparison.Ordinal) && !json.Contains("BEGIN PRIVATE KEY",StringComparison.Ordinal) && !json.Contains("Bearer ",StringComparison.Ordinal),"Publisher leaked query/security state or omitted device evidence");
             if(!OperatingSystem.IsWindows())Check(File.GetUnixFileMode(path)==(UnixFileMode.UserRead|UnixFileMode.UserWrite),"Device context readable outside Engine owner");
         });
     }

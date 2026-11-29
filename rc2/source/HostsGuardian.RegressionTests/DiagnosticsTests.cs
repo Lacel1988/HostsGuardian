@@ -166,13 +166,13 @@ internal static class DiagnosticsTests
             await using var f = new Phase5DTests.Fixture(directory); f.Policy.Replace(["blocked.invalid"]); await f.Dns.StartAsync();
             using var client = new UdpClient(); using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             var target = new IPEndPoint(IPAddress.Loopback, f.Config.DnsListenPort); var query = Query("blocked.invalid");
-            var latencies = new List<double>(); var watch = Stopwatch.StartNew();
+            var latencies = new List<double>(); using var process = Process.GetCurrentProcess(); var cpuStart = process.TotalProcessorTime; var watch = Stopwatch.StartNew();
             for (var i = 0; i < 1000; i++)
             {
                 var start = Stopwatch.GetTimestamp(); await client.SendAsync(query, target, deadline.Token); var response = await client.ReceiveAsync(deadline.Token);
                 Check((response.Buffer[3] & 15) == 0, "Blocked load failed"); latencies.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
             }
-            latencies.Sort(); Console.WriteLine($"LOAD loopback blocked: 1000 requests, {1000 / watch.Elapsed.TotalSeconds:F0} q/s, P50 {latencies[499]:F3}ms, P95 {latencies[949]:F3}ms");
+            latencies.Sort(); Console.WriteLine($"LOAD loopback blocked: 1000 requests, {1000 / watch.Elapsed.TotalSeconds:F0} q/s, P50 {latencies[499]:F3}ms, P95 {latencies[949]:F3}ms P99 {latencies[989]:F3}ms CPU {(process.TotalProcessorTime-cpuStart).TotalMilliseconds:F1}ms RSS {process.WorkingSet64} bytes");
             // An intentionally silent loopback fixture fills real UDP capacity, without public DNS.
             for (var i = 0; i < 200; i++) await client.SendAsync(Query(), target, deadline.Token);
             while (f.Dns.Telemetry.Counters().Received < 1200) await Task.Delay(10, deadline.Token);
@@ -180,6 +180,15 @@ internal static class DiagnosticsTests
             var counts = f.Dns.Telemetry.Counters();
             Check(counts.PolicyBlocked == 1000 && counts.CapacityDropped > 0 && counts.UpstreamTimeouts > 0 && counts.Failed > 0, "Real drop/timeout/blocked accounting not proved");
             Console.WriteLine($"LOAD saturation: received {counts.Received}, blocked {counts.PolicyBlocked}, failed {counts.Failed}, drops {counts.CapacityDropped}, timeouts {counts.UpstreamTimeouts}");
+            while (f.Dns.Telemetry.Pressure().CurrentRequests != 0) await Task.Delay(10, deadline.Token);
+            // Drain the bounded burst replies before checking that normal service recovers.
+            while(client.Available > 0) await client.ReceiveAsync(deadline.Token);
+            await client.SendAsync(Query("blocked.invalid"), target, deadline.Token);
+            var recovered = await client.ReceiveAsync(deadline.Token);
+            Check((recovered.Buffer[3] & 15) == 0, "Post-overload recovery failed");
+            var pressure = f.Dns.Telemetry.Pressure();
+            Check(pressure.PeakRequests <= f.Settings.MaxConcurrentUdpRequests, "Admission exceeded configured limit");
+            Console.WriteLine($"LOAD recovery PASS; UDP capacity {pressure.UdpCapacity}; peak {pressure.PeakRequests}; application waiting queue 0; burst drop ratio {counts.CapacityDropped/200.0:P2}; processing P95 {f.Dns.Telemetry.ProcessingLatency.Snapshot().P95Ms:F3}ms; RSS {process.WorkingSet64}");
             await f.Dns.StopAsync(); Check(f.Dns.Telemetry.Pressure().CurrentRequests == 0, "Load shutdown leaked concurrency");
         });
         await asyncTest("Diagnostics real TCP connection capacity and framed query accounting are separate", async () =>

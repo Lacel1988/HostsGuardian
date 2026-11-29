@@ -133,3 +133,20 @@ def graph_scale(values, minimum):
         if factor * magnitude >= target:
             return factor * magnitude
     return 10 * magnitude
+
+
+def health_context(value):
+    """Explain retained health without asserting that recovery is already proven."""
+    parts = []
+    for component in value['components']:
+        text = f"{component['component']}: {component['state']}"
+        if component.get('sinceUtc'):
+            text += f" since {component['sinceUtc']}"
+        parts.append(text)
+    if any(c['component'] == 'Upstream' and c['state'] != 'Healthy' for c in value['components']):
+        parts.append('Recovery requires sustained good observations; sparse traffic can retain this warning.')
+    drops = value['counters']['capacityDropped']
+    tcp = value['counters']['tcpConnectionsRejected']
+    if drops or tcp:
+        parts.append(f'Since Engine start: {drops} UDP requests dropped at capacity; {tcp} TCP connections refused. Drops are included in rejected.')
+    return '  ·  '.join(parts)

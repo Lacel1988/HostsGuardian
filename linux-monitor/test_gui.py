@@ -221,6 +221,7 @@ class GuiTests(unittest.TestCase):
         self.assertIn('capacityDropped',text);self.assertIn('history unavailable',self.app.incident_note.get_text())
     def test_fixed_unit_client_interactive_restrictions(self):
         client=SystemdClient.__new__(SystemdClient);client.call=Mock(return_value=())
+        client.status=Mock(return_value=({"ActiveState":"inactive","MainPID":0},None))
         for verb,method in (('start','StartUnit'),('stop','StopUnit'),('restart','RestartUnit')):
             client.control(verb);args,kwargs=client.call.call_args
             self.assertEqual(args[2],method);self.assertTrue(kwargs['interactive'])

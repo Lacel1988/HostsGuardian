@@ -17,6 +17,18 @@ class DiagnosticsTests(unittest.TestCase):
             'processingLatency': dict(samples=0,recentMs=None,p50Ms=None,p95Ms=None),
             'resources': dict(uptimeSeconds=0,cpuPercent=None,workingSetBytes=10000,processId=123),
             'health':'Healthy','components': [],'resolvers': []}
+    def test_health_context_explains_retained_warning_and_capacity_subset(self):
+        from diagnostics import health_context
+        self.value['components'] = [dict(component='Upstream',state='Degraded',sinceUtc=self.now.isoformat())]
+        self.value['counters']['capacityDropped'] = 3
+        text = health_context(self.value)
+        self.assertIn(self.now.isoformat(), text)
+        self.assertIn('sparse traffic', text)
+        self.assertIn('3 UDP', text)
+        self.assertIn('included in rejected', text)
+        self.value['components'] = [dict(component='Upstream',state='Healthy',sinceUtc=None)]
+        self.assertNotIn('sparse traffic', health_context(self.value))
+
     def advance(self, count=0, seconds=1):
         self.tick += seconds
         self.value['snapshotUtc'] = (self.now + timedelta(seconds=self.tick)).isoformat()

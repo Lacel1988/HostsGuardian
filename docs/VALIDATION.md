@@ -108,3 +108,7 @@ Git whitespace review reports existing blank-at-EOF/trailing-space lines in impo
 ## Final master-integration verification
 
 The official root solution now selects only RC.2 projects. The full Windows solution build is rechecked, together with fresh Windows/native-Linux Engine regressions, pinned HTTPS/RBAC/Block List checks, synthetic migration checks, and actual Windows WPF/restart tests. Source inputs retain the same derived hashes; raw evidence is private. Remote branch protection and active rules are checked before a normal fast-forward; no forced update or protection bypass is allowed.
+
+## P3/B — 2026-11-29
+
+See [P3/B corrections and release candidate report](P3B-CORRECTIONS-REPORT.md). Shared Engine router-name projection and bounded capacity diagnostics passed isolated Windows/native Linux checks. New release packaging and verified WPF launcher are prepared; no production switching occurred. Earlier P3-not-started statements describe their original checkpoint.

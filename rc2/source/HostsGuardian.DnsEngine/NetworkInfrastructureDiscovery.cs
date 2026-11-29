@@ -18,6 +18,7 @@ internal sealed class NetworkInfrastructureDiscovery(Func<InfrastructureLink[]> 
     private static readonly TimeSpan HistoryWindow = TimeSpan.FromMinutes(5);
     private readonly SemaphoreSlim refresh = new(1);
     private int nextTarget;
+    private InfrastructureLink[] projectionLinks = [];
     private sealed record RouterResult(string Router, string Interface, DateTimeOffset AttemptAtUtc,
         DateTimeOffset? SuccessAtUtc);
     private sealed record NameResult(InfrastructureHostname Name, string Mac);
@@ -32,6 +33,7 @@ internal sealed class NetworkInfrastructureDiscovery(Func<InfrastructureLink[]> 
             var now = clock();
             if (now - Volatile.Read(ref state).AttemptedAtUtc < TimeSpan.FromMinutes(1)) return;
             var availableLinks = links();
+            Volatile.Write(ref projectionLinks, availableLinks);
             var candidates = availableLinks.SelectMany(link => link.Gateways.Where(PrivateV4).Distinct().Select(router => (link, router)))
                 .Where(pair => availableLinks.Count(link => link.Gateways.Contains(pair.router)) == 1)
                 .SelectMany(pair => neighbors.Where(n => n.Interface == pair.link.Interface && n.NeighborState != "LOCAL" &&
@@ -100,6 +102,7 @@ internal sealed class NetworkInfrastructureDiscovery(Func<InfrastructureLink[]> 
             do
             {
                 var current = links();
+                Volatile.Write(ref projectionLinks, current);
                 // OS route and DNS configuration are independent of router replies.
                 // Keep the last known scope through a failed/empty OS sample.
                 if (current.Length > 0)
@@ -127,11 +130,18 @@ internal sealed class NetworkInfrastructureDiscovery(Func<InfrastructureLink[]> 
         catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
     }
 
-    internal LanDeviceObservation[] Apply(LanDeviceObservation[] observations, DateTimeOffset now)
+    // Read-only composition of existing bounded name evidence and user metadata.
+    // No DNS probes, policy writes or identity binding are performed here.
+    internal LanDeviceObservation[] Project(LanDeviceObservation[] observations, FullDnsPolicy policy, DateTimeOffset now) =>
+        DeviceIdentityProjection.Apply(ApplyCached(observations, now, Volatile.Read(ref projectionLinks)), policy, now);
+
+    internal LanDeviceObservation[] Apply(LanDeviceObservation[] observations, DateTimeOffset now) =>
+        ApplyCached(observations, now, links());
+
+    private LanDeviceObservation[] ApplyCached(LanDeviceObservation[] observations, DateTimeOffset now, InfrastructureLink[] currentLinks)
     {
         var names = Volatile.Read(ref state).Names.Where(r => r.Name.DisplayUntilUtc > now && r.Name.ObservedAtUtc <= now).ToArray();
         if (names.Length == 0) return observations;
-        var currentLinks = links();
         var byRow = new Dictionary<Guid, List<InfrastructureHostname>>();
         foreach (var result in names)
         {

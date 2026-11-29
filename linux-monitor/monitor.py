@@ -3,7 +3,7 @@
 import os
 import sys
 import math
-from diagnostics import LiveHistory, graph_scale, WINDOW_SECONDS
+from diagnostics import health_context, LiveHistory, graph_scale, WINDOW_SECONDS
 from operations import overview, incident_rows, details_text, confirmation_text, ActionObservation
 from device_diagnostics import DeviceAwareDiagnostics
 from topology_ui import TopologyView
@@ -306,7 +306,7 @@ class Monitor(Gtk.Application):
             self.health_label.set_text(value["health"].upper())
             self.pressure_label.set_text(f"UDP requests {pressure['udpCurrent']} / {pressure['udpCapacity']}    TCP connections {pressure['tcpConnections']} / {pressure['tcpConnectionCapacity']}")
             self.resource_label.set_text("CPU " + self.number(resources["cpuPercent"], "%") + "   RAM " + self.number(None if resources["workingSetBytes"] is None else resources["workingSetBytes"] / 1048576, " MiB") + f"   Uptime {resources['uptimeSeconds'] / 3600:.1f} h")
-            self.component_label.set_text("  ·  ".join(f"{c['component']}: {c['state']}" for c in value["components"]))
+            self.component_label.set_text(health_context(value))
         for style in ("healthy", "degraded", "critical"): self.health_label.remove_css_class(style)
         if value: self.health_label.add_css_class(value["health"].lower())
         for graph in (self.activity_graph, self.latency_graph):

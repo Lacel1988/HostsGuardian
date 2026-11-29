@@ -53,6 +53,8 @@ public sealed partial class ApiServer : IAsyncDisposable
         _policy = policy;
         _settings = settings;
         _runtimeStatus = runtimeStatus;
+        if (_users is not null && runtimeStatus is EngineRuntimeStatus { Diagnostics: {} diagnostics })
+            diagnostics.UseInfrastructureProjection((rows, currentPolicy, now) => Infrastructure.Project(rows, currentPolicy, now));
     }
 
     public void Start() => StartAsync().GetAwaiter().GetResult();
@@ -324,7 +326,7 @@ public sealed partial class ApiServer : IAsyncDisposable
                     lan = observed;
                 }
                 var sampledAt = DateTimeOffset.UtcNow;
-                if (_users is not null) lan = Infrastructure.Apply(lan, sampledAt);
+                if (_users is not null) lan = Infrastructure.Project(lan, _policy.ReadFullPolicy().Policy, sampledAt);
                 await context.Response.WriteAsJsonAsync(DeviceIdentityProjection.Apply(lan, _policy.ReadFullPolicy().Policy, sampledAt));
                 return true;
             case "/v3/infrastructure" when _users is not null:

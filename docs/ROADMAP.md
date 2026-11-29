@@ -33,3 +33,7 @@ Validate Activity, Security Insights and analyst projections in the intended env
 ## Separate AI branch
 
 The prior AI development branch is divergent, unmerged work. Review its contracts and tests independently; do not treat it as an automatic continuation of the active V3 baseline.
+
+## P3/B and preserved future work
+
+P3/B corrects shared router-name projection, measures bounded capacity and prepares a versioned release candidate. Production switching remains a separate operation. See [P3/B report](P3B-CORRECTIONS-REPORT.md), [ideas backlog](IDEAS_BACKLOG.md) and [research log](RESEARCH_LOG.md). P4–P9 implementation has not begun.

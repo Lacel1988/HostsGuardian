@@ -42,6 +42,14 @@ var config = new AppConfig { BlockedDomains = new()
 
 try
 {
+    if(args.Contains("--diagnostics-tests"))
+    {
+        await SecurityTests.Run(Test, AsyncTest, fixtureRoot);
+        await DiagnosticsTests.Run(Test, AsyncTest, fixtureRoot);
+        DeviceDiagnosticsTests.Run(Test, fixtureRoot);
+        await DualStackTests.Run(Test, AsyncTest, fixtureRoot);
+        Console.WriteLine($"Diagnostics/dual-stack: {passed} groups PASS"); return;
+    }
     if(args.Contains("--binding-automation-tests"))
     {
         await IdentityReconciliationTests.Run(Test,AsyncTest,fixtureRoot);

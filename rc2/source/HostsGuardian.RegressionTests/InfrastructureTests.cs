@@ -17,6 +17,41 @@ internal static class InfrastructureTests
     internal static async Task Run(Action<string, Action> test, Func<string, Func<Task>, Task> asyncTest, string fixtureRoot)
     {
         var now = new DateTimeOffset(2026, 11, 16, 12, 0, 0, TimeSpan.Zero);
+        await asyncTest("shared router names reach diagnostics topology and discovery without policy identity", async () =>
+        {
+            var address = Ip("192.168.251.20");
+            var fixtureLink = new InfrastructureLink("projection", [Ip("192.168.251.1")], [], [], [(Ip("192.168.251.2"), 24)]);
+            var service = new NetworkInfrastructureDiscovery(() => [fixtureLink], new ImmediateReader(), () => now);
+            var evidence = new NetworkIdentityEvidence(address.ToString(), "02:AB:00:00:00:20", "", "fixture", now)
+                { Interface = "projection", NeighborState = "REACHABLE", ReadAtUtc = now };
+            await service.RefreshAsync([evidence], default);
+            var devices = new DeviceDnsDiagnosticsStore { ProjectLan = service.Project };
+            var policy = FullDnsPolicy.Empty;
+            var snapshot = devices.Snapshot(policy, "projection", 1, now, [evidence]);
+            var row = snapshot.LanDevices.Single(r => r.Evidence.Any(e => e.Interface == "projection"));
+            var apiRow = service.Project([row], policy, now).Single();
+            Check(row.Identity == apiRow.Identity && row.Identity is {ObservedHostname: "automatic.home", ObservedHostnameHistorical: true, DeviceId: null}, "Shared snapshot lost zero-TTL name or invented binding");
+            Check(row.InfrastructureHostnames.Single().DnsTtlSeconds == 0, "TTL/source lost");
+            var topology = TopologyProjection.Build(policy, [row], new(0, []), now);
+            Check(topology.Nodes.Any(n => n.Name == "automatic.home"), "Topology omitted the shared hostname");
+            var renamedObservation = row with {ObservationDeviceId = Guid.NewGuid()};
+            Check(service.Project([renamedObservation], policy, now).Single().Identity?.ObservedHostname == "automatic.home", "Name incorrectly keyed by transient observation ID");
+            var registration = new DeviceRegistration(Guid.NewGuid(), "Saved alias", evidence.Mac, "fixture", "user");
+            var saved = service.Project([row], policy with {Devices = [registration]}, now).Single();
+            Check(saved.Identity is {FriendlyName: "Saved alias", ObservedHostname: "automatic.home"}, "Alias and observed name conflated");
+            var conflict = row with {ObservationDeviceId = Guid.NewGuid(), InfrastructureHostnames = []};
+            Check(service.Project([row with {InfrastructureHostnames=[]}, conflict], policy, now).All(r => r.InfrastructureHostnames.Length == 0), "Ambiguous owners inherited name");
+            Check(service.Project([row with {InfrastructureHostnames=[]}], policy, now.AddMinutes(6)).Single().Identity?.ObservedHostname == "", "Expired name survived");
+            // Projection must not retain the counter gate while doing metadata work.
+            var entered = false;
+            devices.ProjectLan = (rows, current, at) => {
+                var record = Task.Run(() => { devices.Record(new(DnsTransport.Udp, "192.0.2.1", 1, at, null), null, "Unknown", "Received", at); entered=true; });
+                Check(record.Wait(TimeSpan.FromSeconds(2)), "Projection held DNS counter gate");
+                return service.Project(rows, current, at);
+            };
+            devices.Snapshot(policy, "projection", 1, now, [evidence]);
+            Check(entered, "Concurrent counter write missing");
+        });
         var gateway = Ip("192.168.251.1");
         var client = Ip("192.168.251.20");
         var link = new InfrastructureLink("test", [gateway], [gateway, Ip("192.168.251.3")], [gateway],
