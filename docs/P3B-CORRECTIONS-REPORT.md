@@ -75,11 +75,13 @@ Elkészült a két egyszerű fejlesztési dokumentum és a ROADMAP hivatkozása.
 
 ## 13. Commit és remote push
 
-A javításokat és a publikálható dokumentumokat tételes diff-/titokellenőrzés után célzottan kell commitolni és az engedélyezett origin/dev/v3 ágra pusholni. A végleges SHA-egyezés a lezáró privát kiadási bizonylatban és átadásban szerepel. Artifact és nyers bizonyíték nem kerül a public repositoryba.
+A javítások és dokumentumok tételes diff-/titokellenőrzés után commitolva: `2cbadb411c16667634db0f3a281ca0b360fccad6`. Az RC ebből a forráscommitból készült. A kiadási lezárás külön dokumentációs commit; a két commit az engedélyezett origin/dev/v3 ágra kerül, a végleges távoli SHA-egyezés az átadásban és privát bizonylatban szerepel. Artifact és nyers bizonyíték nem kerül a public repositoryba.
 
 ## 14. Release candidate és artifactok
 
-A `packaging/New-ReleaseCandidate.ps1` tiszta, commitolt forrásból készít új, külön könyvtárat, közös információs verzióval Engine/WPF publish kimenetet, natív Monitor .deb másolatot, Monitor-forrást és SHA-256 manifestet. A Windows SDK 9.0.301; a natív validáció SDK-ja 8.0.134/Python 3.12.3. A manifest megőrzi a forráscommitot és a release ID-t; a privát buildinput-bizonylat megőrzi az SDK/runtime és dependency-verziókat. Az Engine framework-dependent net8.0, a WPF net8.0-windows; megfelelő .NET 8 és Desktop runtime szükséges. A Monitor Python 3/GTK4 és a meglévő cairo bridge környezetet használja. Ez előkészített release candidate, nem telepített production release.
+A `packaging/New-ReleaseCandidate.ps1` tiszta, commitolt forrásból készít új, külön könyvtárat, közös információs verzióval Engine/WPF publish kimenetet, natív Monitor .deb másolatot, Monitor-forrást és SHA-256 manifestet. A Windows SDK 9.0.301; a natív validáció SDK-ja 8.0.134/Python 3.12.3. A manifest megőrzi a forráscommitot és a release ID-t; a privát buildinput-bizonylat megőrzi az SDK/runtime és dependency-verziókat. Az Engine framework-dependent net8.0, a WPF net8.0-windows; megfelelő .NET 8 és Desktop runtime szükséges. A Monitor Python 3/GTK4 és a meglévő cairo bridge környezetet használja. Elkészült: `HG-2.3.1-p3b-rc.2cbadb411c16`, Engine/WPF `2.3.1-p3b-rc.2cbadb411c16`, natív Monitor `0.4.1+p3b.2cbadb411c16`. A release.json 50 artifactot ellenőriz; SHA-256: `5d7dd958cebe02d608476f3754cef8dee8bf71d4f353685c8f446bb308205c63`. Az indító VerifyOnly PASS; az Engine verziója egyezik, a csomagolt WPF újra 35 fingerprinting és 21 binding ellenőrzést teljesített. A manifest tartalmazza a build-inputs.json és a natív .deb hash-ét is. A végleges Monitor-forráson 88 natív GTK teszt PASS, majd az abból épített és kicsomagolt .deb közvetlen launcher smoke PASS.
+
+Az Engine RC framework-dependent IL publish Windows alatt készült, a forrás natív Linuxon lefordult és tesztelt. A végső Engine publish bináris külön natív újrafuttatása nem történt; a readiness nem production elfogadás. A privát artifactok a repository Gitből kizárt `local-artifacts/p3b/HG-2.3.1-p3b-rc.2cbadb411c16` könyvtárában vannak. A csomagolt .exe Windows apphost; Linuxon az Engine a `dotnet HostsGuardian.DnsEngine.dll` belépéssel futtatható. A meglévő, géphez kötött runtime-adatok nem részei a kiadásnak. Ez előkészített release candidate, nem telepített production release.
 
 ## 15. Deployment- és rollback-terv
 
@@ -97,7 +99,7 @@ Nem történt production policy-/RBAC-/DeviceId-/konfigurációírás, kiadásv�
 
 ## 18. P3/B PASS / REVISE / BLOCK
 
-Izolált implementáció és validáció: PASS. A release készenlét végső feltétele az RC manifest és indító ellenőrzése, a commit/push és távoli SHA-egyezés; ezek bizonylata külön lezárásban szerepel. Élő production elfogadás: nem történt. A történeti kapacitáseset nyitottsága nem teszi sikertelenné a bizonyított célzott korrekciót.
+Izolált implementáció és validáció: PASS. Artifact-előkészítés és manifest/indító ellenőrzés: PASS. A commit/push és távoli SHA-egyezés végső bizonylata az átadásban szerepel. Élő production elfogadás: nem történt. A történeti kapacitáseset nyitottsága nem teszi sikertelenné a bizonyított célzott korrekciót.
 
 ## 19. Következő engedélyezendő production művelet
 
