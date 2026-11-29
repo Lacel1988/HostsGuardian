@@ -112,3 +112,7 @@ The official root solution now selects only RC.2 projects. The full Windows solu
 ## P3/B — 2026-11-29
 
 See [P3/B corrections and release candidate report](P3B-CORRECTIONS-REPORT.md). Shared Engine router-name projection and bounded capacity diagnostics passed isolated Windows/native Linux checks. New release packaging and verified WPF launcher are prepared; no production switching occurred. Earlier P3-not-started statements describe their original checkpoint.
+
+## P3/C targeted Monitor correction
+
+See [Monitor name correction](P3C-MONITOR-NAME-CORRECTION.md). Engine-projected provisional names and historical markers are now consumed by the Monitor list in isolated source validation (96 native Python/GTK tests). The active production package is unchanged; the separate correction package still needs deployment authorization. Full live E2E acceptance remains distinct.

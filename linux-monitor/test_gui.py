@@ -103,6 +103,44 @@ class GuiTests(unittest.TestCase):
         self.assertIsNotNone(view.list.get_row_at_index(0))
         self.assertIn('Unknown device',view.detail_title.get_text())
         self.assertIn('LAN observation does not establish DNS path',view.technical_text.get_text())
+    def test_projected_name_history_and_expiry_are_visible_without_identity_promotion(self):
+        import test_device_diagnostics
+        fixture=test_device_diagnostics.DeviceAwareTests();fixture.setUp();lan=fixture.named_lan(False)
+        fixture.value['devices'].update(devices=[],lanDevices=[lan]);model=self.app.device_diagnostics;view=self.app.device_view
+        def labels(widget):
+            result=[]
+            if isinstance(widget,Gtk.Label):result.append(widget.get_text())
+            child=widget.get_first_child()
+            while child:result+=labels(child);child=child.get_next_sibling()
+            return result
+        model.accept(copy.deepcopy(fixture.value));view.render(model);self.drain()
+        self.assertIn('fixture-router.home',labels(view.list));self.assertIn('Observed name',' '.join(labels(view.list)))
+        self.assertIn('Identity unknown', ' '.join(labels(view.detail_grid)));selected=view.selected_tracking
+        lan['identity']['observedHostnameHistorical']=True;lan['infrastructureHostnames'][0]['dnsTtlSeconds']=0
+        model.previous=None;model.accept(copy.deepcopy(fixture.value));view.render(model);self.drain()
+        self.assertEqual(view.selected_tracking,selected)
+        self.assertIn('Previously observed name',' '.join(labels(view.list)))
+        self.assertIn('fixture-router.home (previous observation)',labels(view.detail_grid))
+        self.assertIsNone(model.rows[0]['deviceId']);self.assertEqual(model.rows[0]['window']['received'],0)
+        lan['identity'].update(observedHostname='',observedHostnameHistorical=False);lan['infrastructureHostnames']=[]
+        lan['evidence'][0]['hostname']='stale-primary-fixture.local'
+        model.previous=None;model.accept(copy.deepcopy(fixture.value));view.render(model);self.drain()
+        self.assertIn('Unknown device',labels(view.list));self.assertNotIn('fixture-router.home',labels(view.list))
+        self.assertNotIn('stale-primary-fixture.local',labels(view.detail_grid))
+        self.assertIn('Not observed',labels(view.detail_grid))
+        self.client.control.assert_not_called()
+
+    def test_registered_alias_precedes_observed_router_name_in_list_and_detail(self):
+        import test_device_diagnostics
+        fixture=test_device_diagnostics.DeviceAwareTests();fixture.setUp();lan=fixture.named_lan()
+        lan['identity'].update(state='Registered',confidence='USER-CONFIRMED',deviceId='00000000-0000-0000-0000-000000000099',friendlyName='Saved fixture alias')
+        fixture.value['devices'].update(devices=[],lanDevices=[lan]);model=self.app.device_diagnostics;view=self.app.device_view
+        model.accept(copy.deepcopy(fixture.value));view.render(model);self.drain()
+        title=view.list.get_row_at_index(0).get_child().get_last_child().get_first_child()
+        self.assertEqual(title.get_text(),'Saved fixture alias');self.assertIn('Saved fixture alias',view.detail_title.get_text())
+        self.assertEqual(model.rows[0]['nameEvidence'],'USER-CONFIRMED');self.assertFalse(model.rows[0]['nameHistorical'])
+        self.client.control.assert_not_called()
+
     def test_compact_device_rows_selection_and_refresh_preserve_uncertain_identity(self):
         import test_device_diagnostics
         fixture=test_device_diagnostics.DeviceAwareTests();fixture.setUp()

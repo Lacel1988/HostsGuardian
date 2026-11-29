@@ -100,3 +100,64 @@ class DeviceAwareTests(unittest.TestCase):
         self.assertTrue(row['dnsIdentityConflict'])
         self.assertEqual(row['dnsAttribution'],dict(attributed=58,unresolved=40,deviceIds=[identifier],state='MIXED'))
         self.assertIsNone(self.row['deviceId'])
+
+    def named_lan(self, historical=True, state='Provisional'):
+        lan=self.lan(self.row['lastObservedAddress'])
+        lan['identity']=dict(deviceId=None,friendlyName='',observedHostname='fixture-router.home',observedHostnameHistorical=historical,
+                             state=state,confidence='UNKNOWN',provenance='Synthetic Engine name projection',groups=[],deviceType='')
+        lan['infrastructureHostnames']=[dict(hostname='fixture-router.home',dnsTtlSeconds=0 if historical else 60,
+            observedAtUtc=self.now.isoformat(),displayUntilUtc=(self.now+timedelta(minutes=5)).isoformat())]
+        return lan
+
+    def test_projected_router_name_and_history_do_not_grant_identity_or_dns(self):
+        for historical in (False,True):
+            with self.subTest(historical=historical):
+                lan=self.named_lan(historical);self.value['devices'].update(devices=[],lanDevices=[lan])
+                self.model.previous=None;self.model.accept(copy.deepcopy(self.value));row=self.model.rows[0]
+                self.assertEqual((row['name'],row['nameEvidence'],row['nameHistorical']),('fixture-router.home','OBSERVED',historical))
+                self.assertIsNone(row['deviceId']);self.assertEqual(row['identityState'],'Unknown')
+                self.assertEqual(row['window']['received'],0);self.assertIsNone(row['rate'])
+                self.assertEqual(row['lanObservation']['coverage'],'UNKNOWN');self.assertEqual(row['lanObservation']['dnsActivity'],'NOT OBSERVED')
+                self.assertEqual(row['lanObservation']['infrastructureHostnames'],lan['infrastructureHostnames'])
+                self.assertEqual(row.get('deviceType',''),'')
+                self.assertEqual('previous name observation' in self.model.text(),historical)
+
+    def test_engine_name_resolution_overrides_primary_and_empty_projection_fails_closed(self):
+        lan=self.named_lan(False);lan['evidence'][0]['hostname']='primary-fixture.local'
+        self.value['devices']['lanDevices']=[lan];self.model.accept(copy.deepcopy(self.value))
+        self.assertEqual(self.model.rows[0]['name'],'fixture-router.home')
+        lan['identity']['observedHostname']='';self.model.previous=None;self.model.accept(copy.deepcopy(self.value))
+        self.assertEqual((self.model.rows[0]['name'],self.model.rows[0]['nameEvidence']),('Unknown device','UNKNOWN'))
+        self.assertEqual(self.model.rows[0]['window']['received'],10)
+
+    def test_router_name_expiry_new_epoch_and_reset_clear_history(self):
+        lan=self.named_lan();self.value['devices'].update(devices=[],lanDevices=[lan]);self.model.accept(copy.deepcopy(self.value))
+        self.value['snapshotUtc']=self.value['devices']['snapshotUtc']=(self.now+timedelta(seconds=2)).isoformat()
+        lan['observationDeviceId']='00000000-0000-0000-0000-000000000088'
+        lan['identity'].update(observedHostname='',observedHostnameHistorical=False);lan['infrastructureHostnames']=[]
+        self.model.accept(copy.deepcopy(self.value));row=self.model.rows[0]
+        self.assertEqual(row['name'],'Unknown device');self.assertFalse(row['nameHistorical']);self.assertIsNone(row['deviceId'])
+        self.assertEqual(row['trackingId'],'00000000000000000000000000000088')
+
+    def test_saved_dns_alias_and_registered_name_keep_priority(self):
+        lan=self.named_lan();self.row.update(name='Saved DNS alias',nameEvidence='USER-CONFIRMED')
+        self.value['devices']['lanDevices']=[lan];self.model.accept(copy.deepcopy(self.value))
+        self.assertEqual(self.model.rows[0]['name'],'Saved DNS alias');self.assertFalse(self.model.rows[0]['nameHistorical'])
+        lan['identity'].update(state='Registered',confidence='USER-CONFIRMED',deviceId='00000000-0000-0000-0000-000000000099',friendlyName='Saved registration')
+        self.model.previous=None;self.model.accept(copy.deepcopy(self.value))
+        self.assertEqual(self.model.rows[0]['name'],'Saved registration');self.assertFalse(self.model.rows[0]['nameHistorical'])
+        self.assertTrue(self.model.rows[0]['lanObservation']['identity']['observedHostnameHistorical'])
+
+    def test_ambiguous_or_mixed_dns_identity_never_becomes_named_identity(self):
+        lan=self.named_lan(state='Ambiguous');self.value['devices']['lanDevices']=[lan];self.model.accept(copy.deepcopy(self.value))
+        self.assertEqual(self.model.rows[0]['name'],'Unknown device');self.assertEqual(self.model.rows[0]['identityState'],'Ambiguous')
+        lan['identity']['state']='Provisional';other=copy.deepcopy(self.row);other.update(trackingId='b'*32,deviceId='00000000-0000-0000-0000-000000000099')
+        self.value['devices']['devices'].append(other);self.model.previous=None;self.model.accept(copy.deepcopy(self.value));row=self.model.rows[0]
+        self.assertTrue(row['dnsIdentityConflict']);self.assertEqual(row['name'],'Unknown device');self.assertIsNone(row['deviceId'])
+        self.assertEqual(row['window']['received'],20)
+
+    def test_invalid_history_marker_is_rejected_and_legacy_primary_fallback_survives(self):
+        lan=self.named_lan();lan['identity']['observedHostnameHistorical']='true';self.value['devices']['lanDevices']=[lan]
+        self.model.accept(copy.deepcopy(self.value));self.assertEqual(self.model.rows,[])
+        lan.pop('identity');lan['evidence'][0]['hostname']='legacy-fixture.local';self.model.accept(copy.deepcopy(self.value))
+        self.assertEqual(self.model.rows[0]['name'],'legacy-fixture.local');self.assertFalse(self.model.rows[0]['nameHistorical'])

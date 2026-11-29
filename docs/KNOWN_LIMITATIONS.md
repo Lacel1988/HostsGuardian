@@ -29,3 +29,7 @@ Activity, Security Insights and the AI analyst require further intended-environm
 The active V3 checkpoint derives from RC.2; its preserved release references and current validation are distinguished in [Current State](CURRENT_STATE.md). Full-checkout regressions include two explicitly historical WPF source checks; the portable RC.2 Engine check now resolves its own source correctly. The imported layout builds and tests successfully with that documented dependency. Bit-for-bit binary reproducibility and portable one-command deployment are not claimed.
 
 An older personal test-display label remains in public Git ancestry. The P1/B checkpoint received a scoped publication review; history is preserved. [Provenance](RELEASE_PROVENANCE.md) records this residual exposure and the intentional deltas.
+
+## P3/C targeted Monitor correction
+
+See [Monitor name correction](P3C-MONITOR-NAME-CORRECTION.md). Engine-projected provisional names and historical markers are now consumed by the Monitor list in isolated source validation (96 native Python/GTK tests). The active production package is unchanged; the separate correction package still needs deployment authorization. Full live E2E acceptance remains distinct.

@@ -28,6 +28,7 @@ def display_time(value):
 
 def identity_label(row):
     name={'UNKNOWN':'Name unknown','OBSERVED':'Observed name','INFERRED':'Suggested name','USER-CONFIRMED':'Confirmed name'}[row['nameEvidence']]
+    if row['nameEvidence']=='OBSERVED' and row.get('nameHistorical'):name='Previously observed name'
     identity='Identity unknown' if row['identityState']=='Unknown' else 'Identity: '+row['identityState']
     return identity+' · '+name
 
@@ -72,7 +73,7 @@ class DeviceDiagnosticsView(Gtk.Box):
 
     def render(self,model):
         now=datetime.now(timezone.utc)
-        signature=(model.message if not model.rows else '',tuple((row['trackingId'],row['name'],row['identityState'],row['nameEvidence'],row.get('deviceType',''),row['lastObservedAddress'],row['deviceId'],row['lastSeenUtc'],row['lastDnsActivityUtc'],row['rate'],row['share'],row['highContribution'],tuple(sorted(row['window'].items())),tuple((row.get('networkEvidence') or {}).get(key,'') for key in ('mac','hostname','provenance')),repr(row.get('lanObservation')),observation(row,now)) for row in model.rows))
+        signature=(model.message if not model.rows else '',tuple((row['trackingId'],row['name'],row['identityState'],row['nameEvidence'],row.get('nameHistorical',False),row.get('deviceType',''),row['lastObservedAddress'],row['deviceId'],row['lastSeenUtc'],row['lastDnsActivityUtc'],row['rate'],row['share'],row['highContribution'],tuple(sorted(row['window'].items())),tuple((row.get('networkEvidence') or {}).get(key,'') for key in ('mac','hostname','provenance')),repr(row.get('lanObservation')),observation(row,now)) for row in model.rows))
         if signature==self.last_signature:return
         self.last_signature=signature
         position=self.scroll.get_vadjustment().get_value()
@@ -89,7 +90,8 @@ class DeviceDiagnosticsView(Gtk.Box):
             assessment=for_row(row)
             title_text=row['name'] if row['nameEvidence'] in ('USER-CONFIRMED','OBSERVED') else 'Likely '+assessment['type']['label'] if assessment['source']=='INFERRED' else row['name']
             title=Gtk.Label(label=title_text,xalign=0,wrap=True);title.add_css_class('device-name');box.append(title)
-            hint=Gtk.Label(label=type_label(assessment),xalign=0,wrap=True);hint.add_css_class('muted');box.append(hint)
+            name_hint=' · Previously observed name' if row.get('nameHistorical') else ' · Observed name' if row['nameEvidence']=='OBSERVED' else ''
+            hint=Gtk.Label(label=type_label(assessment)+name_hint,xalign=0,wrap=True);hint.add_css_class('muted');box.append(hint)
             counts=row['window'];lan=row.get('lanObservation')
             address=row['lastObservedAddress'] or 'Address unknown'
             subtitle=Gtk.Label(label=address,xalign=0,wrap=True);subtitle.add_css_class('muted');box.append(subtitle)
@@ -130,8 +132,10 @@ class DeviceDiagnosticsView(Gtk.Box):
         ipv6=' · '.join(a for a in addresses if ':' in a) or 'Not observed'
         cached=any(e.get('neighborState')=='STALE' for e in evidence)
         presence=('Observed (cached neighbour evidence)' if cached else 'Observed network evidence') if lan else 'Independent presence unknown'
+        hostname=(identity['observedHostname'] or 'Not observed') if 'observedHostname' in identity else network.get('hostname') or 'Not observed'
+        if identity.get('observedHostname') and identity.get('observedHostnameHistorical'):hostname+=' (previous observation)'
         values=[('IDENTITY',identity_label(row)),('Device type',type_label(assessment)),('Friendly name',identity.get('friendlyName') or (row['name'] if row['nameEvidence']=='USER-CONFIRMED' else 'Not assigned')),
-                ('Observed hostname',identity.get('observedHostname') or network.get('hostname') or 'Not observed'),
+                ('Observed hostname',hostname),
                 ('Groups',', '.join(identity.get('groups',[])) or 'None confirmed'),
                 ('PRESENCE',presence),('Last observed',display_time(row['lastSeenUtc'])),
                 ('Evidence read',display_time(network.get('readAtUtc'))),('Last confirmation',display_time(network.get('confirmedAtUtc'))),

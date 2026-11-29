@@ -107,6 +107,8 @@ def validate_devices(diagnostic):
             for field,limit in (('friendlyName',128),('observedHostname',128),('provenance',256),('deviceType',128)):
                 if not isinstance(identity.get(field,''),str) or len(identity.get(field,''))>limit or any(ord(c)<32 for c in identity.get(field,'')):
                     raise ValueError('Invalid control-plane label')
+            if type(identity.get('observedHostnameHistorical',False)) is not bool:
+                raise ValueError('Invalid hostname history marker')
             groups=identity.get('groups',[])
             if not isinstance(groups,list) or len(groups)>128 or any(not isinstance(g,str) or len(g)>128 or any(ord(c)<32 for c in g) for g in groups):
                 raise ValueError('Invalid group labels')
@@ -153,6 +155,7 @@ def correlate_lan(rows, observations, omitted=0):
         if row['nameEvidence']=='UNKNOWN' and primary['hostname']:
             row.update(name=primary['hostname'],nameEvidence='OBSERVED')
         identity=device.get('identity')
+        row['nameHistorical']=False
         if identity:
             # Consume the shared Engine projection of user-authored metadata, not a Monitor registry.
             # This display association never grants execution binding or changes policy.
@@ -161,6 +164,12 @@ def correlate_lan(rows, observations, omitted=0):
                 row.update(deviceId=identity['deviceId'],name=identity['friendlyName'],nameEvidence='USER-CONFIRMED',identityState='Registered',deviceType=identity.get('deviceType',''))
             elif identity['state']=='Ambiguous' or (row.get('deviceId') and identity.get('deviceId') and row['deviceId']!=identity['deviceId']):
                 row.update(deviceId=None,name='Unknown device',nameEvidence='UNKNOWN',identityState='Ambiguous',dnsIdentityConflict=True,deviceType='')
+            elif row['nameEvidence']!='USER-CONFIRMED' and not row.get('dnsIdentityConflict') and 'observedHostname' in identity:
+                # Use the Engine's resolved name, including its empty conflict/expiry fallback.
+                # This is display evidence only: do not copy identity, category or binding.
+                observed=identity['observedHostname']
+                row.update(name=observed or 'Unknown device',nameEvidence='OBSERVED' if observed else 'UNKNOWN',
+                           nameHistorical=identity.get('observedHostnameHistorical',False) if observed else False)
         # Policy identity remains the validated Engine contract; never copy the provisional observation ID into it.
         result.append(row)
     return result+remaining
@@ -217,7 +226,8 @@ class DeviceAwareDiagnostics:
             rate = 'unavailable' if row['rate'] is None else f"{row['rate']:.1f} q/s"
             share = 'unavailable' if row['share'] is None else f"{row['share']:.1f}%"
             counts = row['window']
-            lines += ['', f"{name} [{row['nameEvidence']}] · identity {row['identityState']}",
+            history=' · previous name observation' if row.get('nameHistorical') else ''
+            lines += ['', f"{name} [{row['nameEvidence']}] · identity {row['identityState']}{history}",
                 f"DNS rate {rate} · contribution {share} of aggregate sample interval",
                 f"10-min received {counts['received']} · allowed {counts['allowed']} · blocked {counts['policyBlocked']} · failed {counts['failed']} / SERVFAIL {counts['servfail']} · dropped/rejected {counts['rejected']} (capacity {counts['capacityDropped']})",
                 f"First observed {row['firstSeenUtc']} · last seen {row['lastSeenUtc']} · Last DNS {row['lastDnsActivityUtc'] or 'not observed'} · last observed address {row['lastObservedAddress'] or 'unavailable'} · DeviceId {row.get('deviceId') or 'UNKNOWN'}"]
