@@ -16,6 +16,6 @@ Coverage includes current/historical projected names, raw TTL preservation, zero
 
 ## Release boundary
 
-The active P3/B Engine/WPF/Monitor release remains unchanged. A separately identified Monitor-only correction package is prepared after the source commit, with source identity and hashes kept in private release evidence. Installing it requires separate authorization and a controlled GUI restart; no Engine restart is needed for this UI correction.
+The correction source is commit 781aa6f6eb3b2b1db50a8568a616dea7f22973d5. Its separate Monitor-only package 0.4.2+p3c.781aa6f6eb3b was subsequently installed under explicit authorization with verified rollback inputs and a controlled GUI restart. Engine and WPF release artifacts remain unchanged. Original release artifacts and manifest were not edited.
 
-Isolated correction: PASS. Installation and production acceptance of this correction: NOT EXECUTED. The ongoing live E2E acceptance, validator diagnostics, role-test and timed-policy proposals are recorded privately; they are not inferred from isolated Monitor tests. No P4–P9 implementation or Orchestrator activation is included.
+Isolated correction and scoped production Device/DNS acceptance: PASS. The topology's explicit history marker remains open. See [scoped live acceptance](P3C-LIVE-ACCEPTANCE.md) for the distinct validator, role, scheduled-policy and residual results. Documentation updates do not change the correction package's source identity. Full P3/C is REVISE; no P4–P9 implementation or Orchestrator activation is included.

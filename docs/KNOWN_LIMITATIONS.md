@@ -32,4 +32,4 @@ An older personal test-display label remains in public Git ancestry. The P1/B ch
 
 ## P3/C targeted Monitor correction
 
-See [Monitor name correction](P3C-MONITOR-NAME-CORRECTION.md). Engine-projected provisional names and historical markers are now consumed by the Monitor list in isolated source validation (96 native Python/GTK tests). The active production package is unchanged; the separate correction package still needs deployment authorization. Full live E2E acceptance remains distinct.
+See [Monitor name correction](P3C-MONITOR-NAME-CORRECTION.md) and [scoped live acceptance](P3C-LIVE-ACCEPTANCE.md). The separately authorized Monitor package is installed; targeted validator restoration, direct RBAC checks and device-only scheduled-policy acceptance passed with cleanup. Engine/WPF artifacts remain unchanged. Full P3/C is REVISE: topology history labels, unverified persistence/reset cases and wider operational/coverage limits remain distinct.
