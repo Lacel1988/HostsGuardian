@@ -1,5 +1,7 @@
 # P3/C final residual validation
 
+Historical checkpoint: the subsequent separately authorized [final maintenance and closure](P3C-FINAL-MAINTENANCE-CLOSURE.md) installed this exact candidate and passed automatic-category production restart persistence. The source evidence and original authorization boundary below are preserved; the later closure supersedes its pending deployment status.
+
 Current checkpoint: 2026-12-01. The prior scoped Monitor correction/deployment, passive capture recovery, scheduled-policy/control/cleanup and 25 direct RBAC checks retain their acceptance. They were not rerun here. RBAC acceptance does not prove a successful Operator write.
 
 ## Existing recovery implementation

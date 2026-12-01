@@ -1,5 +1,7 @@
 # P3/C scoped live acceptance
 
+Historical checkpoint: the separately authorized [final maintenance and closure](P3C-FINAL-MAINTENANCE-CLOSURE.md) subsequently passed helper deployment and automatic-category restart persistence. It supersedes the full-phase REVISE status below while preserving this scoped evidence and its remaining capability limits.
+
 The separately approved Monitor correction 0.4.2+p3c.781aa6f6eb3b was installed with verified package inputs, payload hashes/modes, a private rollback package and actual graphical-session owner/PID verification. Engine and WPF artifacts were retained. No Engine restart was performed.
 
 The Device/DNS list and detail view now agree on Engine-projected provisional names and explicit historical labels while preserving user-confirmed names. The topology displays the projected names and conservative presence, but its shared projection still lacks an explicit historical-name marker. Full historical-label consistency across every view remains open.

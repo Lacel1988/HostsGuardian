@@ -2,7 +2,7 @@
 
 ## Current planning gate — 2026-12-01
 
-P3/C final residual validation has validated the existing retry/backoff source and prepared a helper-only candidate; no production deployment/restart or metadata write occurred. The prior scoped live results are retained. Full P3/C remains REVISE pending the documented maintenance/acceptance case or explicit disposition of its residuals. See [final residual validation](P3C-FINAL-RESIDUAL-VALIDATION.md). Orchestrator/Auditor remains inactive.
+P3/C is PASS and closed for the accepted scope after the separately authorized final maintenance: exact helper-only deployment, live passive capture/binding acceptance, automatic category persistence across one Engine restart and targeted restoration with identical original policy content. Prior scoped live results and source validation remain preserved. See [final maintenance and closure](P3C-FINAL-MAINTENANCE-CLOSURE.md) for the retained capability limits and technical debt. This closure does not authorize P4/A. Orchestrator/Auditor remains inactive.
 
 ### P4/A — Investigation, algorithms, scaling and DNS admission
 

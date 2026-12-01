@@ -1,12 +1,12 @@
 # Current State — V3 development baseline
 
-## Current checkpoint — 2026-12-01, P3/C final residual validation
+## Current checkpoint — 2026-12-01, P3/C final maintenance closure
 
-The active branch is dev/v3. The previously accepted scoped Monitor, validator restart, scheduled-policy/control/cleanup and direct RBAC results remain recorded in [scoped acceptance](P3C-LIVE-ACCEPTANCE.md). The retained production Engine/WPF release is HG-2.3.1-p3b-rc.2cbadb411c16; the separate Monitor correction is 0.4.2+p3c.781aa6f6eb3b. Fresh artifact/persistence readback was performed without changing production.
+The active branch is dev/v3. The previously accepted scoped Monitor, validator restart, scheduled-policy/control/cleanup and direct RBAC results remain recorded in [scoped acceptance](P3C-LIVE-ACCEPTANCE.md). The retained production Engine/WPF release is HG-2.3.1-p3b-rc.2cbadb411c16; the separate Monitor correction is 0.4.2+p3c.781aa6f6eb3b. Neither release changed in the final maintenance.
 
-The existing canonical validator retry/backoff passed isolated helper, Engine recovery and cross-language compatibility checks. A validator-only candidate is prepared, not installed. No new runtime mechanism was needed. Existing manual metadata survived a newly observed system boot; the automatic-reset-across-production-restart case remains unverified. See [final residual validation](P3C-FINAL-RESIDUAL-VALIDATION.md).
+The exact approved validator-only recovery candidate is now installed. IPC/passive capture and fresh IPv4 DeviceId binding passed before and after the single authorized Engine restart. Automatic category mode persisted across that restart; the original manual type was restored through fresh CAS. Full original policy content matched independent on-disk readback, with monotonic revisions and preserved saved names. No new runtime mechanism or product build was needed. See [final maintenance and closure](P3C-FINAL-MAINTENANCE-CLOSURE.md) and the preserved [residual source validation](P3C-FINAL-RESIDUAL-VALIDATION.md).
 
-Full P3/C remains REVISE. A separately approved minimal maintenance window or an explicit residual-risk disposition is needed before a closure decision; P4/A requires its own authorization. Topology history marking, shared presence and infrastructure capabilities are tracked in [Roadmap](ROADMAP.md) and [Backlog](IDEAS_BACKLOG.md). P4 implementation has not started. Orchestrator/Auditor stays DETACHED / INACTIVE; GOV is unchanged.
+P3/C is PASS and closed for the accepted scope, with explicit retained capability limits. Topology history marking, shared presence, historical DNS rejections, long-term resilience and infrastructure/identity/coverage capabilities remain open in [Roadmap](ROADMAP.md) and [Backlog](IDEAS_BACKLOG.md); they are not claimed as completed. P4/A requires separate authorization. P4 implementation has not started. Orchestrator/Auditor stays DETACHED / INACTIVE; GOV is unchanged.
 
 ## Historical checkpoint sections
 
