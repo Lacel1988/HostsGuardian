@@ -1,5 +1,17 @@
 # Known Limitations
 
+## Current boundary — 2026-12-01
+
+The prior scoped live Monitor, schedule/control/cleanup and 25 direct RBAC checks are accepted; these do not prove successful Operator writes or universal DNS coverage. The canonical retry/backoff mechanism passed isolated validation with the retained Engine assemblies, but its helper-only repair candidate is not deployed. The installed older helper can still require intervention after capture/interface failure. Source validation is separate from durable production acceptance.
+
+Existing saved manual metadata survived a newly observed boot, complementing earlier isolated and approved production evidence. Production automatic category reset, restart while automatic mode is saved and targeted restoration of the original manual type remain unverified and require a concrete maintenance authorization. No automatic registration is permitted from a hostname alone.
+
+Explicit historical-hostname topology presentation is a P4/B item; common presence is P4-P5; multi-vendor infrastructure, evidence-based SmartBox classification, IPv6 device identity and alternate DNS paths are P5 items. The historical 86 rejected requests remain OPEN and are tracked with admission/backpressure work in P4/A. Long-term helper and high-rate CPU/capacity behavior are not established by short idle/retry fixtures. See [final residual validation](P3C-FINAL-RESIDUAL-VALIDATION.md).
+
+## Historical limitation checkpoints
+
+The earlier dated acceptance gaps below retain their original scope; use the current summary and linked residual report for present status.
+
 ## P2 category evidence boundary
 
 The [P2 report](P2-DEVICE-CLASSIFICATION-REPORT.md) verifies manual category persistence/reset and evidence separation in isolated tests, including an Engine/WPF process restart. It does not establish the cause or live repair of the historical SmartBox incident. Generic media capabilities still cannot distinguish TV from streaming box. Automatic classification remains observation/session evidence; user category is persistent metadata.

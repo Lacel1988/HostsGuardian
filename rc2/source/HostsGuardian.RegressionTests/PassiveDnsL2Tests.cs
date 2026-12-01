@@ -40,6 +40,29 @@ internal static class PassiveDnsL2Tests
             foreach(var invalid in new[]{capture with{CaptureState="UNAVAILABLE"},capture with{InterfaceGeneration=0},capture with{CaptureInstance="invalid"}})
                 Check(PassiveDnsL2BindingProducer.Build(policy,Neighbours(),invalid,"fixture",now).Length==0,"Invalid capture authorized identity");
         });
+        await asyncTest("Capture recovery clears old binding and requires fresh unique evidence in the new generation",async()=>{
+            var store=new AddressBindingStore();
+            var capture=Read() with{CaptureInstance=new string('b',32),InterfaceGeneration=1,CaptureState="READY"};
+            var validator=new Validator(key=>Task.FromResult<PassiveDnsL2Read?>(capture with{RequestId=key}));
+            var producer=new PassiveDnsL2BindingProducer(store,()=>policy,()=>Neighbours(),validator,()=>now);
+            await producer.RefreshAsync(default);
+            Check(store.Read().Observations.Single().DeviceId==id,"Initial generation did not establish fixture binding");
+            capture=capture with{Complete=false,CaptureState="UNAVAILABLE",Evidence=[]};
+            await producer.RefreshAsync(default);
+            Check(store.Read().Observations.Length==0 && producer.State=="UNAVAILABLE","Interface failure retained binding");
+            capture=capture with{Complete=true,InterfaceGeneration=2,CaptureState="READY"};
+            await producer.RefreshAsync(default);
+            Check(producer.State=="READY" && producer.InterfaceGeneration==2 && store.Read().Observations.Length==0,"Ready receiver restored evidence without a new packet");
+            capture=capture with{Evidence=[Claim()]};
+            await producer.RefreshAsync(default);
+            Check(store.Read().Observations.Single().DeviceId==id,"Fresh recovered evidence did not revalidate binding");
+            capture=capture with{Evidence=[Claim(),Claim(m:otherMac)]};
+            await producer.RefreshAsync(default);
+            Check(store.Read().Observations.Length==0,"Recovered capture accepted conflicting claims");
+            capture=capture with{Evidence=[Claim() with{ExpiresAtUtc=now}]};
+            await producer.RefreshAsync(default);
+            Check(store.Read().Observations.Length==0 && validator.ActiveRequests==0,"Expired evidence authorized binding or attempted active validation");
+        });
         test("Passive DNS L2 supports fresh received frame despite old STALE neighbour without renewing confirmation",()=>{
             var neighbours=Neighbours();Check(ValidatedBindingProducer.Build(policy,neighbours,now).Length==0,"STALE independently trusted");
             var rows=PassiveDnsL2BindingProducer.Build(policy,neighbours,Read(),"fixture",now);

@@ -1,5 +1,17 @@
 # Current State — V3 development baseline
 
+## Current checkpoint — 2026-12-01, P3/C final residual validation
+
+The active branch is dev/v3. The previously accepted scoped Monitor, validator restart, scheduled-policy/control/cleanup and direct RBAC results remain recorded in [scoped acceptance](P3C-LIVE-ACCEPTANCE.md). The retained production Engine/WPF release is HG-2.3.1-p3b-rc.2cbadb411c16; the separate Monitor correction is 0.4.2+p3c.781aa6f6eb3b. Fresh artifact/persistence readback was performed without changing production.
+
+The existing canonical validator retry/backoff passed isolated helper, Engine recovery and cross-language compatibility checks. A validator-only candidate is prepared, not installed. No new runtime mechanism was needed. Existing manual metadata survived a newly observed system boot; the automatic-reset-across-production-restart case remains unverified. See [final residual validation](P3C-FINAL-RESIDUAL-VALIDATION.md).
+
+Full P3/C remains REVISE. A separately approved minimal maintenance window or an explicit residual-risk disposition is needed before a closure decision; P4/A requires its own authorization. Topology history marking, shared presence and infrastructure capabilities are tracked in [Roadmap](ROADMAP.md) and [Backlog](IDEAS_BACKLOG.md). P4 implementation has not started. Orchestrator/Auditor stays DETACHED / INACTIVE; GOV is unchanged.
+
+## Historical checkpoint sections
+
+The dated statements below describe their original checkpoint; they do not supersede the current summary above.
+
 Updated: 2026-11-28, P1/C.
 
 ## Source and release identities

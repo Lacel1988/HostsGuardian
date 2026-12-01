@@ -1,5 +1,29 @@
 # Roadmap — Planned Work
 
+## Current planning gate — 2026-12-01
+
+P3/C final residual validation has validated the existing retry/backoff source and prepared a helper-only candidate; no production deployment/restart or metadata write occurred. The prior scoped live results are retained. Full P3/C remains REVISE pending the documented maintenance/acceptance case or explicit disposition of its residuals. See [final residual validation](P3C-FINAL-RESIDUAL-VALIDATION.md). Orchestrator/Auditor remains inactive.
+
+### P4/A — Investigation, algorithms, scaling and DNS admission
+
+First inspect actual network-graph construction and algorithms; do not assume DFS/BFS is already used. Measure scalability and current observation/node/link/network omissions before changing limits. Define synthetic scenarios and CPU/memory/network/query metrics. Investigate DNS admission/backpressure and the historical 86 rejections (OPEN). Beginning P4/A requires a separate scope authorization and an explicit P3/C closure/risk-disposition decision; no production stress or limit increase is implied.
+
+### P4/B — Original visualization and visual acceptance
+
+Create an original UniFi-inspired concept covering explicit historical hostname, stable layout, grouping, semantic zoom and minimap. Preserve physical/logical/DNS and evidence boundaries. Obtain visual-reference acceptance before implementation. This is a plan, not completed UI work.
+
+### P4-P5 — Shared Engine-owned presence
+
+One authoritative presence projection should feed WPF Devices/Details and Monitor Topology/Device DNS. Separate online/offline/unknown from activity, Last Seen from Last Online, and Wi-Fi/Ethernet/unknown access. Planned access-line convention: Wi-Fi dashed, Ethernet solid, unknown dotted; evidence quality needs its own independent visual indicator. Missing observation must not prove offline status.
+
+### P5 — Infrastructure and identity coverage
+
+Plan multi-vendor router/AP discovery, evidence-based SmartBox categorization, IPv6 device identity and alternate DNS paths. Do not equate a name, vendor or router capability with an accepted physical identity. Preserve all earlier ideas below and in [Backlog](IDEAS_BACKLOG.md).
+
+## Historical roadmap checkpoints
+
+The dated phase statements below remain historical evidence and are superseded for current status by the gate above.
+
 Updated for the V3 development baseline, 2026-11-28. This page describes future work, not completed product capabilities. Current evidence belongs in [Current State](CURRENT_STATE.md).
 
 ## Development foundation and phase boundaries

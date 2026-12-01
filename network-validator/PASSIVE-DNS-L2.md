@@ -97,3 +97,8 @@ old neighbour confirmation while fresh DNS L2 evidence continues, then verify
 TV-only sinkhole bytes, independent control Allow, subdomain matching and exact
 Inherit Restore with upstream response bytes while Active Validation is OFF.
 All device names/addresses in tests are fixtures, not product defaults.
+
+
+## P3/C residual source validation — 2026-12-01
+
+The existing retry/backoff receiver is validated separately from deployment. See [final residual validation](../docs/P3C-FINAL-RESIDUAL-VALIDATION.md) for generation invalidation, bounded retry, partial-open cleanup, protocol compatibility and resource limits. A helper-only correction candidate is prepared; no new runtime mechanism was added and no production service action occurred. The earlier coordinated Engine/helper deployment outline above is historical planning, not the approved scope of a future helper-only repair. A new exact maintenance authorization and pinned rollback plan are required.
