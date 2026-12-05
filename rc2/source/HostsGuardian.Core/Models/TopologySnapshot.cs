@@ -12,4 +12,8 @@ public sealed record TopologyNetwork(string Id,string Name,string MembershipConf
 public sealed record AccessTopologyEvidence(Guid ObservationId,string Technology,string ParentId,string NetworkId,
     string NetworkName,string Confidence,string Provider,string Explanation,DateTimeOffset ObservedAtUtc,DateTimeOffset ExpiresAtUtc);
 public sealed record TopologySnapshot(int SchemaVersion,DateTimeOffset SnapshotUtc,TopologyNode[] Nodes,
-    TopologyLink[] Links,TopologyNetwork[] Networks,int OmittedNodes,int OmittedLinks);
+    TopologyLink[] Links,TopologyNetwork[] Networks,int OmittedNodes,int OmittedLinks)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ProjectionCompleteness? Completeness { get; init; }
+}

@@ -1,5 +1,9 @@
 # Validation — V3 workspace migration and historical records
 
+## Development resource preference — 2026-12-05
+
+The user prefers Sol as the default developer model, with Medium or High reasoning according to complexity. Extra High or Astra is reserved for justified escalation, repeated blocking or independent critical review. Use the lowest resource level sufficient for the required quality; claim no token-saving ratio without measurement. This records a working preference, not a new governance mechanism or an assertion that the current session's model was changed. Engine security, relevant checks and explicit task scope remain unchanged. Long-term context starts at [Product Vision](PRODUCT_VISION.md) and [Roadmap](ROADMAP.md).
+
 ## P2 — 2026-11-28, newly executed isolated checks
 
 See the [P2 report](P2-DEVICE-CLASSIFICATION-REPORT.md) for findings, exact boundaries, intermediate failures and changed components.

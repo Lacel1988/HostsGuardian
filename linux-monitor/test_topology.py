@@ -1,7 +1,7 @@
 import copy
 import unittest
 from datetime import datetime,timezone,timedelta
-from topology import validate,positions
+from topology import validate,positions,render_signature,projection_note,validate_completeness
 
 
 def fixture():
@@ -12,6 +12,29 @@ def fixture():
 
 
 class TopologyTests(unittest.TestCase):
+    def test_network_name_only_invalidates_the_old_signature_gap(self):
+        value=fixture();changed=copy.deepcopy(value);changed['networks'][0]['name']='Changed synthetic network'
+        def legacy(v):
+            return repr([{k:x for k,x in n.items() if k!='evidence'} for n in v['nodes']])+repr(v['links'])
+        self.assertEqual(legacy(value),legacy(changed))
+        self.assertNotEqual(render_signature(value),render_signature(changed))
+        changed=copy.deepcopy(value);changed['snapshotUtc']='2000-01-01T00:00:00Z'
+        self.assertEqual(render_signature(value),render_signature(changed))
+
+    def test_old_new_omission_payloads_and_unavailability_are_distinct(self):
+        value=fixture();self.assertIn('Legacy',projection_note(value));self.assertIn('not an empty',projection_note(None))
+        complete=dict(schemaVersion=1,inputTruncated=2,inputTruncationExact=False,storeEvictions=3,omittedNodes=0,
+                      omittedLinks=0,omittedNetworks=4,evidenceOmitted=5,retainedHistory=1,wholeGraphUnavailable=False,reason='Synthetic')
+        value['completeness']=complete;self.assertIs(validate(value),value)
+        self.assertIn('lower bound',projection_note(value));self.assertIn('omitted networks 4',projection_note(value))
+        unavailable=dict(complete,wholeGraphUnavailable=True,reason='StatusByteBudget')
+        self.assertIn('StatusByteBudget',projection_note(None,unavailable))
+        for field,bad in [('inputTruncated',True),('storeEvictions',-1),('wholeGraphUnavailable',1),('reason','bad\nreason')]:
+            with self.subTest(field=field):
+                with self.assertRaises(ValueError):validate_completeness(dict(complete,**{field:bad}))
+        value['completeness']=unavailable
+        with self.assertRaises(ValueError):validate(value)
+
     def test_unknowns_are_valid_without_router_integration(self):
         value=fixture();self.assertIs(validate(value),value);self.assertEqual(value['links'],[])
 

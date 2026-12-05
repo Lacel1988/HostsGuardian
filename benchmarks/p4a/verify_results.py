@@ -15,7 +15,8 @@ def verify(folder):
         data=(folder/name).read_bytes()
         assert len(data)==item['bytes'] and hashlib.sha256(data).hexdigest()==item['sha256'],name
     cases=0
-    for prefix in ('production','index','graph','dns'):
+    implementation=manifest.get('mode')=='implementation'
+    for prefix in (('implementation','graph') if implementation else ('production','index','graph','dns')):
         groups=defaultdict(list)
         with gzip.open(folder/(prefix+'-samples.jsonl.gz'),'rt',encoding='utf-8') as stream:
             count=0
@@ -42,8 +43,16 @@ def verify(folder):
     assert len(policy)==60
     assert all(r['canonicalAdmission']==(r['n']<=100) for r in policy)
     boundaries=json.loads((folder/'capacity-boundaries.json').read_text())
-    assert boundaries==dict(networkDangling=37,networkCount=64,links=256,omittedLinks=4,gatewayMissing=1,gatewayReportedOmittedNodes=0)
+    assert boundaries==dict(networkDangling=0 if implementation else 37,networkCount=64,links=256,omittedLinks=4,gatewayMissing=1,gatewayReportedOmittedNodes=1 if implementation else 0)
     monitor=json.loads((folder/'monitor-compatibility.json').read_text())
+    if implementation:
+        assert sum(r['status']=='PASS' for r in monitor['fixtures'])==60
+        assert sum(r['status']=='CORRECTED_AND_LEGACY_COMPATIBLE' for r in monitor['fixtures'])==1
+        assert not monitor['networkNameOnlyChangeIgnoredByRenderSignature']
+        coverage=[json.loads(line) for line in (folder/'implementation-summary.jsonl').read_text().splitlines() if json.loads(line).get('kind')=='coverage']
+        assert len(coverage)==60 and all(r['referentialIntegrity'] and r['publisherBytes']<=131072 for r in coverage)
+        print(f'RESULT_INTEGRITY_PASS timingCases={cases} rawSamples={sum(manifest["rawSampleCounts"].values())}; corrected boundaries and legacy compatibility verified')
+        return
     assert sum(r['status']=='PASS' for r in monitor['fixtures'])==59
     assert sum(r['status']=='REJECTED' for r in monitor['fixtures'])==1
     assert sum(r['status']=='EXPECTED_BASELINE_DEFECT' for r in monitor['fixtures'])==1

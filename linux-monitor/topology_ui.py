@@ -9,7 +9,7 @@ try:
 except ImportError:
     CAIRO_AVAILABLE = False
 from gi.repository import Gtk
-from topology import validate, positions
+from topology import validate, positions, render_signature, projection_note, validate_completeness
 from device_types import find
 
 
@@ -37,17 +37,17 @@ class TopologyView(Gtk.Box):
         detail_scroll=Gtk.ScrolledWindow(hexpand=True,vexpand=True);detail_scroll.set_child(self.details);right.append(detail_scroll)
         self.panes.set_end_child(right)
 
-    def render(self,value):
-        try:value=validate(value)
-        except (ValueError,KeyError,TypeError,AttributeError,OverflowError):value=None
+    def render(self,value,completeness=None):
+        try:
+            value=validate(value)
+            completeness=validate_completeness(completeness)
+            if completeness and completeness['wholeGraphUnavailable']:
+                value=None
+        except (ValueError,KeyError,TypeError,AttributeError,OverflowError):value=None;completeness=None
         # Snapshot timestamps alone do not rebuild an unchanged graph.
-        signature=repr([{k:v for k,v in n.items() if k!='evidence'} for n in (value or {}).get('nodes',[])])+repr([{k:v for k,v in e.items() if k!='observedAtUtc'} for e in (value or {}).get('links',[])])
+        signature=render_signature(value)
         self.snapshot=value
-        if value is None:
-            self.note.set_text('Topology unavailable or expired; no relationships assumed')
-        else:
-            counts={kind:sum(n['kind']==kind for n in value['nodes']) for kind in ('Registered','Provisional')}
-            self.note.set_text(f"Registered nodes {counts['Registered']} - provisional observations {counts['Provisional']} - omitted nodes {value['omittedNodes']}. Access technology remains unknown without infrastructure evidence.")
+        self.note.set_text(projection_note(value,completeness))
         if signature==self.signature:
             self.show_details();return
         self.signature=signature;nodes=(value or {}).get('nodes',[]);self.layout=positions(nodes)

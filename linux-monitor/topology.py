@@ -1,5 +1,6 @@
 """Validate Engine-owned topology; no discovery, registration or topology inference here."""
 import ipaddress
+import json
 from datetime import datetime, timezone
 
 
@@ -13,6 +14,9 @@ def validate(snapshot, now=None):
     if not -2 <= (now-stamp).total_seconds() <= 10:
         raise ValueError('Topology expired')
     nodes, links, networks = snapshot['nodes'], snapshot['links'], snapshot['networks']
+    completeness = validate_completeness(snapshot.get('completeness'))
+    if completeness and completeness['wholeGraphUnavailable']:
+        raise ValueError('Unavailable graph cannot carry a topology')
     if not isinstance(nodes,list) or not isinstance(links,list) or not isinstance(networks,list) or len(nodes)>128 or len(links)>256 or len(networks)>64:
         raise ValueError('Unbounded topology')
     def text(value, limit=256):
@@ -48,6 +52,47 @@ def validate(snapshot, now=None):
     for field in ('omittedNodes','omittedLinks'):
         if type(snapshot[field]) is not int or snapshot[field]<0:raise ValueError('Invalid omitted count')
     return snapshot
+
+
+def validate_completeness(value):
+    if value is None:
+        return None  # Legacy payload: metrics are unknown, not proved zero.
+    if not isinstance(value, dict) or type(value.get('schemaVersion')) is not int or value['schemaVersion'] != 1:
+        raise ValueError('Unsupported projection completeness')
+    for field in ('inputTruncated', 'storeEvictions', 'omittedNodes', 'omittedLinks',
+                  'omittedNetworks', 'evidenceOmitted', 'retainedHistory'):
+        if type(value.get(field)) is not int or not 0 <= value[field] <= 9223372036854775807:
+            raise ValueError('Invalid projection omission')
+    if any(type(value.get(field)) is not bool for field in ('inputTruncationExact', 'wholeGraphUnavailable')):
+        raise ValueError('Invalid projection availability')
+    reason = value.get('reason')
+    if not isinstance(reason, str) or len(reason) > 160 or any(ord(c) < 32 for c in reason):
+        raise ValueError('Invalid projection reason')
+    return value
+
+
+def render_signature(value):
+    """All drawing inputs, including network labels; observational timestamps alone are excluded."""
+    value = value or {}
+    return json.dumps(dict(nodes=[{k:v for k,v in n.items() if k != 'evidence'} for n in value.get('nodes', [])],
+                           links=[{k:v for k,v in e.items() if k != 'observedAtUtc'} for e in value.get('links', [])],
+                           networks=value.get('networks', [])), sort_keys=True, separators=(',', ':'))
+
+
+def projection_note(value, completeness=None):
+    completeness = validate_completeness(completeness if completeness is not None else (value or {}).get('completeness'))
+    if value is None:
+        reason = completeness['reason'] if completeness else 'missing, legacy or expired evidence'
+        return 'Topology unavailable ('+reason+'); this is not an empty or complete network.'
+    counts = {kind:sum(n['kind'] == kind for n in value['nodes']) for kind in ('Registered', 'Provisional')}
+    note = f"Registered nodes {counts['Registered']} - provisional observations {counts['Provisional']} - omitted nodes {value['omittedNodes']} - omitted links {value['omittedLinks']}. "
+    if completeness:
+        note += (f"Input truncated {completeness['inputTruncated']}"+(' (lower bound)' if not completeness['inputTruncationExact'] else '')+
+                 f" - store evictions {completeness['storeEvictions']} - omitted networks {completeness['omittedNetworks']}"
+                 f" - evidence omitted {completeness['evidenceOmitted']} - retained history {completeness['retainedHistory']}. ")
+    else:
+        note += 'Legacy omission metrics unavailable; missing counters do not prove completeness. '
+    return note+'Access technology and coverage remain evidence-limited.'
 
 
 def positions(nodes):

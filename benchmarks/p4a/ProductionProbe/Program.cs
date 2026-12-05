@@ -5,18 +5,21 @@ using System.Text.Json;
 using System.Collections.Immutable;
 using HostsGuardian.Core.Models;
 using HostsGuardian.Core.Services;
+using HostsGuardian.DnsEngine;
+using HostsGuardian.RegressionTests.Reference;
 
 var output = args.Length > 0 ? args[0] : throw new ArgumentException("Output directory required");
 Directory.CreateDirectory(output);
 var samples = args.Length > 1 ? int.Parse(args[1]) : 200;
 var indexedOnly = args.Length > 2 && args[2] == "index";
 var auditOnly = args.Length > 2 && args[2] == "audit";
-if(args.Length>2 && !indexedOnly && !auditOnly)throw new ArgumentException("Mode must be index or audit");
+var implementationOnly = args.Length > 2 && args[2] == "implementation";
+if(args.Length>2 && !indexedOnly && !auditOnly && !implementationOnly)throw new ArgumentException("Mode must be index, audit or implementation");
 if (samples < 2) throw new ArgumentException("At least two samples required");
 const int warmup = 5, seed = 20261201;
 var now = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
 var json = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
-var prefix=auditOnly?"audit":indexedOnly?"index":"production";
+var prefix=implementationOnly?"implementation":auditOnly?"audit":indexedOnly?"index":"production";
 using var raw = new StreamWriter(Path.Combine(output, prefix+"-samples.jsonl"));
 using var summary = new StreamWriter(Path.Combine(output, prefix+"-summary.jsonl"));
 using var budget = new StreamWriter(Path.Combine(output,"policy-budget.jsonl"));
@@ -24,7 +27,7 @@ var environment = new { seed, samples, warmup, runtime=RuntimeInformation.Framew
     os=RuntimeInformation.OSDescription, architecture=RuntimeInformation.ProcessArchitecture.ToString(),
     processors=Environment.ProcessorCount, stopwatchFrequency=Stopwatch.Frequency,
     gcServer=System.Runtime.GCSettings.IsServerGC, inputClock=now, scope="in-memory exact Core methods; no network I/O" };
-File.WriteAllText(Path.Combine(output,"production-environment.json"),JsonSerializer.Serialize(environment,json));
+File.WriteAllText(Path.Combine(output,prefix+"-environment.json"),JsonSerializer.Serialize(environment,json));
 var names = new[] {"star","hierarchy","multi_network","isolated","cycle_conflict","expiry","join_leave","relink","large_delta","small_delta"};
 foreach (var n in new[] {10,50,100,250,500,1000}) foreach(var scenario in names)
 {
@@ -45,6 +48,35 @@ foreach (var n in new[] {10,50,100,250,500,1000}) foreach(var scenario in names)
     var bindings=new BindingRead(0,[]);
     var topology=TopologyProjection.Build(policy,projected,bindings,now,access:access);
     var publisherShape=TopologyProjection.Build(policy,projected,bindings,now); // Real publisher passes no access.
+    if(implementationOnly)
+    {
+        var cache=new IdentityProjectionCache();var index=cache.Get(policy,"fixture",1);
+        if(JsonSerializer.Serialize(projected,json)!=JsonSerializer.Serialize(LegacyDeviceIdentityProjection.Apply(correlated,policy,now),json))throw new Exception("Legacy identity semantics changed");
+        Measure("cold_index_build",()=>new IdentityProjectionIndex(policy));
+        Measure("warm_index_lookup",()=>cache.Get(policy,"fixture",1));
+        Measure("invalidation_rebuild",()=>{cache.Invalidate();return cache.Get(policy,"fixture",1);});
+        Measure("full_identity_projection",()=>DeviceIdentityProjection.Apply(correlated,policy,now));
+        Measure("warm_identity_projection",()=>cache.Get(policy,"fixture",1).Apply(correlated,now));
+        Measure("full_topology_snapshot",()=>TopologyProjection.Build(policy,projected,bindings,now,access:access));
+        Measure("topology_serialization",()=>JsonSerializer.SerializeToUtf8Bytes(topology,json));
+        var latency=new LatencySummary(0,null,null,null,0);
+        var diagnostic=new EngineDiagnosticsSnapshot(1,"fixture",now,new(0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0),new(0,0,0,16,0,0,16,0),latency,latency,[],new(0,null,null,1,now,"fixture"),"Healthy",[])
+            {Devices=new(1,"fixture",now,1,600,64,0,dns){LanDevices=projected}};
+        var local=new LocalMonitorSnapshot(1,now,1,now,new DnsServiceStatus(),[]){Topology=topology,Diagnostics=diagnostic};
+        Measure("publisher_serialization",()=>LocalMonitorStatusPublisher.SerializeBounded(local));
+        if(scenario=="star")
+        {
+            Measure("legacy_identity_projection",()=>LegacyDeviceIdentityProjection.Apply(correlated,policy,now));
+            Measure("legacy_topology_snapshot",()=>LegacyTopologyProjection.Build(policy,projected,bindings,now,access:access));
+            Measure("concurrent_eight_readers_invalidation",()=>Parallel.For(0,8,i=>{if(i==0)cache.Invalidate();cache.Get(policy,"fixture",1).Apply(correlated,now);}));
+        }
+        File.WriteAllText(Path.Combine(output,$"topology-{scenario}-{n}.json"),JsonSerializer.Serialize(topology,json));
+        summary.WriteLine(JsonSerializer.Serialize(new{kind="coverage",n,scenario,topology.OmittedNodes,topology.OmittedLinks,topology.Completeness,
+            bytes=JsonSerializer.SerializeToUtf8Bytes(topology,json).Length,publisherBytes=LocalMonitorStatusPublisher.SerializeBounded(local).Length,
+            referentialIntegrity=topology.Links.All(e=>topology.Nodes.Any(v=>v.Id==e.From)&&topology.Nodes.Any(v=>v.Id==e.To)) && topology.Nodes.All(v=>v.NetworkId is null||topology.Networks.Any(k=>k.Id==v.NetworkId))},json));
+        Console.WriteLine($"IMPLEMENTATION_PROBE {scenario} n={n}");
+        continue;
+    }
     if(indexedOnly)
     {
         var index=new IndexedIdentity(policy);
@@ -91,9 +123,9 @@ foreach (var n in new[] {10,50,100,250,500,1000}) foreach(var scenario in names)
         var retainedBefore=GC.GetTotalMemory(false);var cpu=Process.GetCurrentProcess().TotalProcessorTime;
         for(var i=0;i<samples;i++)
         {
-            var before=GC.GetAllocatedBytesForCurrentThread();var start=Stopwatch.GetTimestamp();
+            var before=implementationOnly?GC.GetTotalAllocatedBytes(true):GC.GetAllocatedBytesForCurrentThread();var start=Stopwatch.GetTimestamp();
             sink=operation();times[i]=Stopwatch.GetElapsedTime(start).TotalMilliseconds;
-            allocations[i]=GC.GetAllocatedBytesForCurrentThread()-before;
+            allocations[i]=(implementationOnly?GC.GetTotalAllocatedBytes(true):GC.GetAllocatedBytesForCurrentThread())-before;
             raw.WriteLine(JsonSerializer.Serialize(new {n,scenario,stage,sample=i,ms=times[i],allocatedBytes=allocations[i]},json));
         }
         var cpuMs=(Process.GetCurrentProcess().TotalProcessorTime-cpu).TotalMilliseconds;
@@ -102,7 +134,8 @@ foreach (var n in new[] {10,50,100,250,500,1000}) foreach(var scenario in names)
         Array.Sort(times);summary.WriteLine(JsonSerializer.Serialize(new {kind="timing",n,scenario,stage,samples,
             p50Ms=Quantile(.5),p95Ms=Quantile(.95),p99Ms=samples>=200?(double?)Quantile(.99):null,
             meanMs=times.Average(),allocatedBytesMean=allocations.Average(),cpuBlockMs=cpuMs,
-            heapBeforeBytes=retainedBefore,heapAfterBytes=heapAfter,workingSetBytes=Environment.WorkingSet},json));
+            heapBeforeBytes=retainedBefore,heapAfterBytes=heapAfter,workingSetBytes=Environment.WorkingSet,
+            allocationScope=implementationOnly?"process all threads including concurrent readers":"current thread"},json));
         double Quantile(double q)=>times[(int)Math.Ceiling(q*samples)-1];
     }
 }
@@ -113,7 +146,7 @@ var direct=boundary.Item2.Select((e,i)=>new LanDeviceObservation(Id(i),"SESSION"
 var networkBoundary=TopologyProjection.Build(boundary.Item1,direct,new BindingRead(0,[]),now,access:boundary.Item3);
 var networksSet=networkBoundary.Networks.Select(x=>x.Id).ToHashSet();
 var dangling=networkBoundary.Nodes.Count(x=>x.NetworkId!=null&&!networksSet.Contains(x.NetworkId));
-if(dangling!=37)throw new Exception("Baseline network-cap reproduction changed; inspect expectation");
+if(dangling!=(implementationOnly?0:37))throw new Exception("Network-cap reproduction changed; inspect expectation");
 File.WriteAllText(Path.Combine(output,"boundary-network.json"),JsonSerializer.Serialize(networkBoundary,json));
 Console.WriteLine("BOUNDARY_REPRODUCED danglingNetworkReferences="+dangling);
 var linksCase=Fixture(126,"star");
@@ -124,7 +157,7 @@ var linksBoundary=TopologyProjection.Build(linksCase.Item1,linksObserved,new Bin
 if(linksBoundary.Links.Length!=256 || linksBoundary.OmittedLinks!=4)throw new Exception("Link boundary reproduction changed");
 var gatewayCase=Fixture(127,"star");
 var gatewayBoundary=TopologyProjection.Build(gatewayCase.Item1,[],new BindingRead(0,[]),now,gateways:["198.19.255.1"]);
-if(gatewayBoundary.Nodes.Length!=128 || gatewayBoundary.OmittedNodes!=0 || gatewayBoundary.Nodes.Any(n=>n.Kind=="Gateway"))throw new Exception("Gateway omission reproduction changed");
+if(gatewayBoundary.Nodes.Length!=128 || gatewayBoundary.OmittedNodes!=(implementationOnly?1:0) || gatewayBoundary.Nodes.Any(n=>n.Kind=="Gateway"))throw new Exception("Gateway omission reproduction changed");
 File.WriteAllText(Path.Combine(output,"capacity-boundaries.json"),JsonSerializer.Serialize(new{networkDangling=dangling,networkCount=networkBoundary.Networks.Length,
     links=linksBoundary.Links.Length,omittedLinks=linksBoundary.OmittedLinks,gatewayMissing=1,gatewayReportedOmittedNodes=gatewayBoundary.OmittedNodes},json));
 if(indexedOnly)

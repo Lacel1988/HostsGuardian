@@ -42,6 +42,11 @@ var config = new AppConfig { BlockedDomains = new()
 
 try
 {
+    if(args.Contains("--indexed-projection-tests"))
+    {
+        IndexedProjectionTests.Run(Test);
+        Console.WriteLine($"Indexed projection: {passed} groups PASS");return;
+    }
     if(args.Contains("--diagnostics-tests"))
     {
         await SecurityTests.Run(Test, AsyncTest, fixtureRoot);
@@ -92,6 +97,7 @@ try
     RecognitionEvaluation.Tests(Test);
     if(args.Contains("--fingerprint-tests")){LanDiscoveryTests.Run(Test);Console.WriteLine($"Fingerprint/discovery: {passed} groups PASS");return;}
     ReliabilityFoundationTests.Run(Test);
+    IndexedProjectionTests.Run(Test);
     Test("exact device override restore distinguishes absent and explicit states, preserves unrelated policy", () =>
     {
         var id=Guid.NewGuid();var other=Guid.NewGuid();

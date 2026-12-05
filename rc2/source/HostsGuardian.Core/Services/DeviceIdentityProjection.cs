@@ -48,32 +48,6 @@ public static class DeviceIdentityProjection
     public static LanDeviceObservation[] Apply(LanDeviceObservation[] observations, FullDnsPolicy policy) =>
         Apply(observations, policy, DateTimeOffset.UtcNow);
 
-    public static LanDeviceObservation[] Apply(LanDeviceObservation[] observations, FullDnsPolicy policy, DateTimeOffset now)
-    {
-        return observations.Select(observation =>
-        {
-            var macs = observation.Evidence.Select(e => DevicePolicyIdentity.NormalizeMac(e.Mac)).Where(m => m != "").Distinct().ToArray();
-            var privateMac = observation.Evidence.Any(e => e.PrivateMacPossible);
-            var candidates = policy.Devices.Where(d => macs.Contains(DevicePolicyIdentity.NormalizeMac(d.Mac))).ToArray();
-            // A registration owns its metadata. MAC provides current, explicit association evidence,
-            // never universal physical continuity. IP alone is deliberately not consulted.
-            var registration = RegisteredMacCorrelation.Find(policy,macs,
-                macs.Length==1 ? observations.Count(o=>o.Evidence.Any(e=>DevicePolicyIdentity.NormalizeMac(e.Mac)==macs[0])) : 0,
-                observation.EvidenceOmitted==0);
-            var unique=registration!=null;
-            var conflict = candidates.Length > 0 && !unique;
-            var hostname = Hostname(observation, now);
-            var identity = new DeviceIdentityPresentation(registration?.DeviceId, registration == null ? "" : FriendlyName(registration),
-                hostname.Name, registration != null ? "Registered" : conflict ? "Ambiguous" : "Provisional",
-                registration != null ? "USER-CONFIRMED" : "UNKNOWN", registration != null ?
-                "User-authored control-plane registration; unique current MAC evidence. Physical continuity and DNS binding not proven." :
-                conflict ? "Conflicting or incomplete registration evidence; association withheld." : "No unambiguous user registration; network observation only.")
-            {
-                ObservedHostnameHistorical = hostname.Historical,
-                PrivateMacPossible = privateMac, DeviceType = registration?.Metadata?.Type ?? "",
-                Groups = registration == null ? [] : (policy.Program?.Groups.Where(g => g.DeviceIds.Contains(registration.DeviceId)).Select(g => g.Name).ToArray() ?? [])
-            };
-            return observation with { Identity = identity };
-        }).ToArray();
-    }
+    public static LanDeviceObservation[] Apply(LanDeviceObservation[] observations, FullDnsPolicy policy, DateTimeOffset now) =>
+        new IdentityProjectionIndex(policy).Apply(observations, now);
 }

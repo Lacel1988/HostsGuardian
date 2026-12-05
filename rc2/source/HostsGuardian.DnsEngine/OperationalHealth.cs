@@ -93,11 +93,12 @@ public sealed class EngineDiagnostics
     private readonly object _snapshotGate = new(); private readonly Process _process = Process.GetCurrentProcess();
     private TimeSpan _previousCpu; private long _previousTicks; private double? _cpu;
     public OperationalHealth Health { get; }
-    internal void UseInfrastructureProjection(Func<LanDeviceObservation[], FullDnsPolicy, DateTimeOffset, LanDeviceObservation[]> projection) =>
-        _telemetry.Devices.ProjectLan = projection;
+    internal void UseInfrastructureProjection(Func<LanDeviceObservation[], FullDnsPolicy, string, long?, DateTimeOffset, LanDeviceObservation[]> projection) =>
+        _telemetry.Devices.ProjectLanVersioned = projection;
     public EngineDiagnostics(EngineRuntimeStatus status, DnsTelemetry telemetry, string instance, HealthDefaults? defaults = null)
     { _status = status; _telemetry = telemetry; _instance = instance; Health = new(instance, defaults); }
-    public EngineDiagnosticsSnapshot Snapshot()
+    public EngineDiagnosticsSnapshot Snapshot() => Snapshot(_status.PolicyForDiagnostics);
+    internal EngineDiagnosticsSnapshot Snapshot(PolicyStateSnapshot policy)
     {
         lock (_snapshotGate)
         {
@@ -109,7 +110,6 @@ public sealed class EngineDiagnostics
             if (_previousTicks != 0 && ticks - _previousTicks >= Stopwatch.Frequency / 2)
                 _cpu = Math.Max(0, (cpu - _previousCpu).TotalSeconds / ((ticks - _previousTicks) / (double)Stopwatch.Frequency) / Environment.ProcessorCount * 100);
             if (_previousTicks == 0 || ticks - _previousTicks >= Stopwatch.Frequency / 2) { _previousCpu = cpu; _previousTicks = ticks; }
-            var policy = _status.PolicyForDiagnostics;
             return new(1, _instance, DateTimeOffset.UtcNow, _telemetry.Counters(), _telemetry.Pressure(),
                 _telemetry.UpstreamLatency.Snapshot(), _telemetry.ProcessingLatency.Snapshot(), _telemetry.Resolvers(),
                 new((ticks - _startTicks) / (double)Stopwatch.Frequency, _cpu, memory, Environment.ProcessId, _started,

@@ -5,5 +5,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../../rc2/source/HostsGuardian.Core/HostsGuardian.Core.csproj" />
+    <ProjectReference Include="../../../rc2/source/HostsGuardian.DnsEngine/HostsGuardian.DnsEngine.csproj" />
+    <Compile Include="../../../rc2/source/HostsGuardian.RegressionTests/Fixtures/LegacyDeviceIdentityProjection.cs" Link="Reference/LegacyDeviceIdentityProjection.cs" />
+    <Compile Include="../../../rc2/source/HostsGuardian.RegressionTests/Fixtures/LegacyTopologyProjection.cs" Link="Reference/LegacyTopologyProjection.cs" />
   </ItemGroup>
 </Project>

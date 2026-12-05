@@ -1,6 +1,25 @@
 # P4/A isolated graph and admission research
 
-These executables/scripts are outside the solution and all production composition paths. They do not read runtime state, credentials, policy files or environment configuration. They open no listener/socket, perform no discovery and contact no production host. Only the Core project is referenced by the .NET probe. No new product/library dependency is introduced. Use .NET 8-compatible SDK/runtime and Python 3.11+.
+These executables/scripts are outside the solution and all production composition paths. They do not read runtime state, credentials, policy files or environment configuration. They open no listener/socket, perform no discovery and contact no production host. The probe references Core and, for P4/A-I bounded serialization, Engine; it never starts the Engine. No production project references the probe. Use .NET 8-compatible SDK/runtime and Python 3.11+.
+
+## P4/A-I implementation comparison
+
+The original commands and defect expectations below describe the preserved P4/A run at commit `692a845f4dce83b169dd8bbf75c209824a33e619`; use that revision to reproduce that historical investigation. The corrected source uses this explicit extension of the same harness:
+
+```powershell
+dotnet run --project benchmarks/p4a/ProductionProbe/ProductionProbe.csproj -c Release -- local-artifacts/p4ai-run 200 implementation
+python benchmarks/p4a/graph_bench.py --output local-artifacts/p4ai-run --samples 200 --monitor-only --implementation
+python benchmarks/p4a/publish_results.py --input local-artifacts/p4ai-run --target benchmarks/p4a/results/new-implementation-run --implementation
+python benchmarks/p4a/verify_results.py benchmarks/p4a/results/new-implementation-run
+```
+
+Run the C# and Python suites sequentially after functional tests. Commit validated product and harness source before publication; the unchanged-source guard still applies. Never overwrite a retained result directory. The implementation manifest pins measured Git blobs and the comparison commit. The test-only legacy identity/topology sources preserve that commit's exact method bodies; the Monitor reference is loaded from that commit with Git. All 60 current identity outputs are compared with the reference before timing. The 60 old/new Monitor checks use identical corrected Core exports; this checks payload compatibility, not the old graph's correctness.
+
+Eight C# stages per fixture separate cold build, warm lookup, invalidation/rebuild, cold/warm full identity projection, full topology, topology JSON and actual bounded publisher serialization. Six star cases also time legacy identity/topology and an eight-reader invalidation batch. C# allocation covers all process threads; CPU includes JSONL recording while wall/allocation exclude recording. Heap/RSS are process context, not retained index size. The publisher receives synthetic snapshots and performs no OS discovery. The Monitor suite times old/current validate/signature methods; GTK/Cairo redraw is a separate native functional test. No new DNS research run or delta implementation is included.
+
+The policy budget, limits and statistical cautions below still apply. New measurements and source/compatibility evidence are in [the implementation report](../../docs/P4AI-INDEXED-IDENTITY-GRAPH-INTEGRITY-REPORT.md). The accepted 207400 earlier samples remain byte-identical.
+
+## Preserved P4/A investigation
 
 Run from the repository root (PowerShell commands; the Python commands also work on other platforms):
 

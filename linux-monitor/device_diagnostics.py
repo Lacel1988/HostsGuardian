@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 import math
 import uuid
 import ipaddress
+from topology import validate_completeness
 
 FIELDS = ('received', 'allowed', 'policyBlocked', 'failed', 'servfail', 'rejected', 'capacityDropped', 'cancelled', 'tcpConnectionsRejected')
 
@@ -15,6 +16,9 @@ def validate_devices(diagnostic):
     value = diagnostic.get('devices')
     if value is None:
         return None
+    validate_completeness(value.get('completeness'))
+    if type(value.get('observationGeneration',0)) is not int or value.get('observationGeneration',0)<0:
+        raise ValueError('Invalid observation generation')
     if not isinstance(value, dict) or value.get('schemaVersion') != 1 or value.get('instanceId') != diagnostic['instanceId'] or value.get('windowSeconds') != 600 or value.get('maximumSources') != 64:
         raise ValueError('Unsupported device evidence')
     if abs((stamp(value['snapshotUtc']) - stamp(diagnostic['snapshotUtc'])).total_seconds()) > 2:
@@ -208,6 +212,12 @@ class DeviceAwareDiagnostics:
             self.rows = sorted(rows, key=lambda r: (r['rate'] if r['rate'] is not None else -1, r['window']['received']), reverse=True)
             self.previous = diagnostic
             self.message = f"{len(value.get('lanDevices', []))} LAN observations + {len(value['devices'])} DNS sources; correlated rows {len(rows)}. Retained 10-minute aggregates; evicted DNS sources {value['evictedSources']}; LAN rows omitted by payload limit {value.get('omittedLanDevices',0)}. Missing DNS does not prove bypass. Session observation IDs are not permanent identities."
+            complete = value.get('completeness')
+            if complete:
+                self.message += (f" Input truncated {complete['inputTruncated']}"+(' (lower bound)' if not complete['inputTruncationExact'] else '')+
+                                 f"; store evictions {complete['storeEvictions']}; evidence omitted {complete['evidenceOmitted']}; retained history {complete['retainedHistory']}.")
+            else:
+                self.message += ' Legacy LAN omission metrics unavailable; missing counters do not prove completeness.'
             self.message += ' '+value.get('discoveryStatus','Passive evidence; visibility incomplete.')
         except (ValueError, KeyError, TypeError, OverflowError, AttributeError):
             self.previous = None; self.rows = []; self.message = 'Device attribution invalid or incoherent; aggregate diagnostics remain separate'

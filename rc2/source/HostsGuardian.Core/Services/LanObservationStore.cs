@@ -11,13 +11,24 @@ public sealed class LanObservationStore
     public LanObservationStore(Func<DateTimeOffset,FingerprintEvidence[]>? fingerprints=null) => _fingerprints=fingerprints ?? FingerprintDiscovery.Snapshot;
     private readonly object _gate = new();
     private readonly Dictionary<string, LanDeviceObservation> _devices = new();
+    private long _generation, _inputTruncated, _evicted;
+    private bool _inputTruncationExact = true;
+    public sealed record Read(long Generation, LanDeviceObservation[] Observations, ProjectionCompleteness Completeness);
     public LanDeviceObservation[] Observe(IEnumerable<NetworkIdentityEvidence> observations, DateTimeOffset now)
+        => ObserveRead(observations, now).Observations;
+    public Read ObserveRead(IEnumerable<NetworkIdentityEvidence> observations, DateTimeOffset now)
     {
         lock (_gate)
         {
+            var input = observations.Take(128).ToArray();
+            if (observations.TryGetNonEnumeratedCount(out var count))
+                _inputTruncated = Add(_inputTruncated, Math.Max(0, count - 128));
+            else _inputTruncationExact = false; // Do not enumerate an unbounded provider to count its omitted suffix.
             // Read the bounded provider snapshot once. Multicast observations can exist
             // without an ARP/NDP neighbour; they never enter the binding producer.
-            var fingerprints = _fingerprints(now).Take(128).Where(e =>
+            var fingerprintInput = _fingerprints(now);
+            _inputTruncated = Add(_inputTruncated, Math.Max(0, fingerprintInput.Length - 128));
+            var fingerprints = fingerprintInput.Take(128).Where(e =>
                 e.ObservedAtUtc >= now.AddMinutes(-5) && e.ObservedAtUtc <= now.AddSeconds(5) &&
                 (e.ExpiresAtUtc is null || e.ExpiresAtUtc>now) &&
                 e.Provider is "mDNS" or "SSDP" && e.Value.Length <= 256 && !e.Value.Any(char.IsControl) &&
@@ -26,7 +37,7 @@ public sealed class LanObservationStore
                 !address.Equals(IPAddress.Broadcast) && !address.IsIPv6Multicast &&
                 !(address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && address.GetAddressBytes()[0] >= 224)).ToArray();
             foreach (var key in _devices.Where(p => (p.Value.LastReadAtUtc ?? p.Value.LastObservedUtc) < now.AddMinutes(-10)).Select(p => p.Key).ToArray()) _devices.Remove(key);
-            foreach (var evidence in observations.Take(128))
+            foreach (var evidence in input.Take(128))
             {
                 if (!IPAddress.TryParse(evidence.Address, out var ip) || IPAddress.IsLoopback(ip) ||
                     (evidence.ReadAtUtc ?? evidence.ObservedAtUtc) < now.AddMinutes(-10) || evidence.ObservedAtUtc > now.AddSeconds(30) ||
@@ -36,14 +47,14 @@ public sealed class LanObservationStore
                 var key = evidence.Interface + "|" + (mac == "" ? "address:" + ip : "mac:" + mac);
                 if (!_devices.TryGetValue(key, out var device))
                 {
-                    if (_devices.Count >= 64) _devices.Remove(_devices.MinBy(p => p.Value.LastObservedUtc).Key);
+                    if (_devices.Count >= 64) { _devices.Remove(_devices.MinBy(p => p.Value.LastObservedUtc).Key); _evicted = Add(_evicted, 1); }
                     device = new(Guid.NewGuid(), "SESSION / PROVISIONAL", "OBSERVED", evidence.ObservedAtUtc, evidence.ObservedAtUtc, []);
                 }
                 var retained = device.Evidence.Where(e => (e.ReadAtUtc ?? e.ObservedAtUtc) >= now.AddMinutes(-10) &&
                     !(e.Address == evidence.Address && e.Provenance == evidence.Provenance && e.Mac == evidence.Mac && e.Hostname == evidence.Hostname)).ToList();
                 retained.Add(evidence);
                 _devices[key] = device with { LastReadAtUtc=evidence.ReadAtUtc ?? evidence.ObservedAtUtc, LastObservedUtc = evidence.ObservedAtUtc > device.LastObservedUtc ? evidence.ObservedAtUtc : device.LastObservedUtc,
-                    EvidenceOmitted = device.EvidenceOmitted + Math.Max(0,retained.Count-8),
+                    EvidenceOmitted = (int)Math.Min(int.MaxValue, (long)device.EvidenceOmitted + Math.Max(0,retained.Count-8)),
                     Evidence = retained.OrderByDescending(e => e.ObservedAtUtc).Take(8).ToArray() };
             }
             // Association by address is for display. Ambiguous addresses keep the
@@ -84,7 +95,7 @@ public sealed class LanObservationStore
                 var key = fingerprintKeyPrefix + address;
                 if (hostnameTargets.GetValueOrDefault(address) != key) _devices.Remove(key);
             }
-            return _devices.OrderByDescending(p => p.Value.LastObservedUtc).Select(p =>
+            var result = _devices.OrderByDescending(p => p.Value.LastObservedUtc).Select(p =>
             {
                 var d = p.Value;
                 var classificationEvidence = fingerprints
@@ -99,23 +110,38 @@ public sealed class LanObservationStore
                             DeviceDiscoveryService.GuessVendor(e.Mac) is { Length: > 0 } vendor ? "Weak vendor hint: " + vendor :
                             "Globally administered; vendor unavailable", e.ObservedAtUtc)));
                 var classification = DeviceClassifier.Classify(classificationEvidence, now);
+                var remembered = _classificationMemory.Update(d.ObservationDeviceId, classification, now);
                 return d with
                 {
+                    Evidence = d.Evidence.ToArray(),
                     AdvertisedHostnames = fingerprints.Where(e => e.Provider == "mDNS" && e.Kind == "Hostname" &&
                         hostnameTargets.GetValueOrDefault(e.Address) == p.Key).ToArray(),
-                    Classification = classification,
-                    LastReliableClassification = _classificationMemory.Update(d.ObservationDeviceId, classification, now)
+                    Classification = CopyClassification(classification),
+                    LastReliableClassification = remembered is null ? null : remembered with {
+                        Classification = CopyClassification(remembered.Classification), Provenance = remembered.Provenance.ToArray() }
                 };
             }).ToArray();
+            if (_generation < long.MaxValue) _generation++;
+            return new(_generation, result, new()
+            {
+                InputTruncated = _inputTruncated, InputTruncationExact = _inputTruncationExact, StoreEvictions = _evicted,
+                EvidenceOmitted = result.Sum(d => (long)d.EvidenceOmitted),
+                RetainedHistory = result.Count(d => d.LastObservedUtc < now.AddMinutes(-5) ||
+                    d.LastReliableClassification?.Classification.EvidenceFreshUntilUtc <= now)
+            });
         }
     }
+    private static long Add(long value, long delta) => delta > long.MaxValue - value ? long.MaxValue : value + delta;
+    private static DeviceClassification CopyClassification(DeviceClassification value) => value with {
+        Evidence = value.Evidence.ToArray(), RuleIds = value.RuleIds.ToArray() };
     public static LanDeviceObservation[] Correlate(LanDeviceObservation[] lan, DeviceDnsDiagnostic[] dns)
     {
+        var index = new ObservationProjectionIndex(lan);
+        var active = dns.Where(row => row.Window.Received > 0).Select(row => row.LastObservedAddress).ToHashSet(StringComparer.Ordinal);
         return lan.Select(device =>
         {
-            var observed = dns.Any(row => device.Evidence.Any(e => e.Address == row.LastObservedAddress) &&
-                lan.Count(other => other.Evidence.Any(e => e.Address == row.LastObservedAddress)) == 1 && row.Window.Received > 0);
-            var conflict = device.Evidence.Any(e => lan.Count(other => other.Evidence.Any(x => x.Address == e.Address)) > 1);
+            var observed = device.Evidence.Any(e => active.Contains(e.Address) && index.AddressOwners(e.Address) == 1);
+            var conflict = device.Evidence.Any(e => index.AddressOwners(e.Address) > 1);
             return device with { DnsActivity = observed ? "OBSERVED" : "NOT OBSERVED", Coverage = observed ? "PARTIAL" : "UNKNOWN",
                 Explanation = conflict ? "Conflicting address evidence; DNS correlation withheld for ambiguous bindings." : observed ?
                     "Engine DNS use observed within the retained interval; exclusive coverage remains unconfirmed." :

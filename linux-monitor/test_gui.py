@@ -15,6 +15,29 @@ except ImportError:
 
 @unittest.skipUnless(GTK_AVAILABLE, 'GTK graphical session required')
 class GuiTests(unittest.TestCase):
+    def test_network_name_only_queues_and_realizes_native_redraw(self):
+        import time
+        from unittest.mock import patch
+        from test_topology import fixture
+        from topology_ui import TopologyView,CAIRO_AVAILABLE
+        if not CAIRO_AVAILABLE:self.skipTest('Explicit Cairo bridge prerequisite absent')
+        draws=[];original=TopologyView.draw
+        def draw(view,*args):original(view,*args);draws.append(True)
+        with patch.object(TopologyView,'draw',draw):
+            view=TopologyView();value=fixture();value['nodes'][1]['networkId']='unknown';view.render(value)
+            window=Gtk.Window();window.set_default_size(1000,650);window.set_child(view);window.present()
+            try:
+                deadline=time.monotonic()+3
+                while not draws and time.monotonic()<deadline:self.drain();time.sleep(.01)
+                self.assertTrue(draws,'Initial native draw missing')
+                before=len(draws);changed=copy.deepcopy(value);changed['networks'][0]['name']='Renamed network only'
+                with patch.object(view.canvas,'queue_draw',wraps=view.canvas.queue_draw) as queued:
+                    view.render(changed);self.assertGreater(queued.call_count,0,'Network-only metadata did not invalidate drawing')
+                deadline=time.monotonic()+3
+                while len(draws)<=before and time.monotonic()<deadline:self.drain();time.sleep(.01)
+                self.assertGreater(len(draws),before,'Queued network-only redraw did not reach Cairo')
+            finally:window.destroy();self.drain()
+
     def test_topology_missing_cairo_bridge_keeps_list_and_details(self):
         from unittest.mock import patch
         from test_topology import fixture

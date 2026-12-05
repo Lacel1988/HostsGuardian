@@ -2,6 +2,10 @@
 
 ## Current status — 2026-12-05
 
+Strategic context: [product vision](PRODUCT_VISION.md), [AiSeNa visual/interaction concept](AISENA_VISUAL_INTERACTION_CONCEPT.md) and [topology concept](TOPOLOGY_VISUALIZATION_CONCEPT.md). Preserve backend → consolidation → unified visual/AiSeNa direction, one-hardware capability and unified installation as goals without choosing a platform or migration path. Existing components are not discarded solely because of that vision.
+
+Orchestrator/Auditor: **DETACHED / INACTIVE / DEFERRED INDEFINITELY**. P8/P9 remain historical ideas, not mandatory phases or product-acceptance gates. Normal development, build/test, one-hardware consolidation, the GUI, AiSeNa and final acceptance do not depend on it. Compatibility is not presumed. Optional later outcomes include retention, simplification, redesign, partial reuse or permanent retirement, with none predetermined. Preserve its source/GOV/evidence; no activation, removal or transformation. Engine security/execution boundaries remain compulsory.
+
 P3/C is PASS and closed for the accepted scope: exact helper deployment, automatic-category restart persistence and targeted restoration passed. Earlier scoped evidence and capability limits remain preserved in [final maintenance and closure](P3C-FINAL-MAINTENANCE-CLOSURE.md). The separately authorized P4/A source investigation and isolated benchmark are complete; see [P4/A report](P4A-NETWORK-GRAPH-SCALABILITY-REPORT.md). Product changes, P4/B/P5 implementation and Orchestrator/Auditor activation have not begun. Backlog entries are planning records, not authorization.
 
 This is a planning list, not an approval process. P3/B records these ideas; it does not implement P4–P9.
@@ -32,8 +36,8 @@ Multi-vendor, capability-based read-only router/AP/gateway discovery; IPv4, IPv6
 
 ## P6 — AiSeNa
 
-Second-level evidence-based analysis and recommendations; no autonomous policy execution.
+Second-level evidence-based analysis and explainable recommendations; future central visual/interacting AiSeNa, not only a chatbot panel. Preserve neuro-symbolic approaches, symbolic/adaptive knowledge, episodic memory, parameter adaptation, Hungarian/English voice/text and resource-aware local options as research directions. No full-size local or mandatory external LLM, learning mechanism, Whisper choice or C#/Python split is finalized; see [product vision](PRODUCT_VISION.md). No intelligence implementation occurs in P4/A-I.
 
 ## Existing ideas and technical debt
 
-Service-Aware DNS Policy; WPF device-details refresh; WPF focus-test stability; CA1416 and CS4014 warnings; SDK/dependency lock; reproducible release builds. P7 assesses legacy Orchestrator compatibility, P8 redesigns its roles, P9 controls reintegration. The retired Orchestrator remains inactive during current work.
+Service-Aware DNS Policy; WPF device-details refresh; WPF focus-test stability; CA1416 and CS4014 warnings; SDK/dependency lock; reproducible release builds. P7 carries architecture/security/consolidation audit. Historical P8 redesign and P9 controlled reintegration remain optional, deferred ideas under the strategic status above. No prior idea/evidence is deleted. Delta/full-rebuild switching and DNS admission remain measurement-driven technical opportunities; the historical 86 rejects stay OPEN.

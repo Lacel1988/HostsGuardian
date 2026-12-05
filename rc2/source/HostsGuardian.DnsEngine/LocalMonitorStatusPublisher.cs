@@ -10,6 +10,8 @@ public sealed record LocalMonitorSnapshot(int SchemaVersion, DateTimeOffset Emit
     public ValidatorHealth? Validator {get;init;}
     public EngineDiagnosticsSnapshot? Diagnostics { get; init; }
     public OperationalEventBatch? OperationalEvents { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ProjectionCompleteness? Completeness { get; init; }
 }
 
 /// <summary>Optional Engine-owned, read-only status file; independent of policy and management credentials.</summary>
@@ -31,10 +33,12 @@ public sealed class LocalMonitorStatusPublisher
         var directory = Path.GetDirectoryName(_path)!;
         if (!Directory.Exists(directory) || new DirectoryInfo(directory).LinkTarget != null || new FileInfo(_path).LinkTarget != null)
             throw new IOException("Monitor requires an owned, existing runtime directory");
+        var runtime = _status as EngineRuntimeStatus;
+        var pinnedPolicy = runtime?.PolicyForDiagnostics;
         var snapshot=new LocalMonitorSnapshot(1, DateTimeOffset.UtcNow, Environment.ProcessId,
             _started, _status.GetSnapshot(), EngineLog.RecentEvents()) {
                 Validator = _validator?.Invoke(),
-                Diagnostics = (_status as EngineRuntimeStatus)?.Diagnostics?.Snapshot(),
+                Diagnostics = pinnedPolicy is null ? null : runtime?.Diagnostics?.Snapshot(pinnedPolicy),
                 OperationalEvents = (_status as EngineRuntimeStatus)?.Diagnostics?.Health.Read()
             };
         if(_policy is not null && _bindings is not null && snapshot.Diagnostics?.Devices is {} devices)
@@ -42,7 +46,12 @@ public sealed class LocalMonitorStatusPublisher
             string[] gateways=[];
             try{gateways=System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces().Where(n=>n.OperationalStatus==System.Net.NetworkInformation.OperationalStatus.Up)
                 .SelectMany(n=>n.GetIPProperties().GatewayAddresses).Select(g=>g.Address.ToString()).Take(8).ToArray();}catch(System.Net.NetworkInformation.NetworkInformationException){}
-            snapshot=snapshot with{Topology=HostsGuardian.Core.Services.TopologyProjection.Build(_policy(),devices.LanDevices,_bindings(),snapshot.EmittedAtUtc,gateways:gateways,resolvers:snapshot.Diagnostics?.Resolvers)};
+            var topology = HostsGuardian.Core.Services.TopologyProjection.Build(pinnedPolicy?.Policy ?? _policy(),devices.LanDevices,_bindings(),snapshot.EmittedAtUtc,gateways:gateways,resolvers:snapshot.Diagnostics?.Resolvers);
+            var graph = topology.Completeness!; var source = devices.Completeness ?? new ProjectionCompleteness { InputTruncationExact = false };
+            var complete = graph with { InputTruncated = SaturatingAdd(graph.InputTruncated,source.InputTruncated),
+                InputTruncationExact = source.InputTruncationExact, StoreEvictions = source.StoreEvictions,
+                RetainedHistory = Math.Max(graph.RetainedHistory,source.RetainedHistory) };
+            snapshot=snapshot with { Topology=topology with { Completeness=complete }, Completeness=complete };
         }
         var bytes=SerializeBounded(snapshot);
         var temporary = Path.Combine(directory, ".monitor-" + Guid.NewGuid().ToString("N") + ".tmp");
@@ -57,18 +66,27 @@ public sealed class LocalMonitorStatusPublisher
     }
     public static byte[] SerializeBounded(LocalMonitorSnapshot snapshot)
     {
+        snapshot = snapshot with { Completeness = snapshot.Completeness ?? snapshot.Topology?.Completeness ??
+            new ProjectionCompleteness { WholeGraphUnavailable = snapshot.Topology is null,
+                InputTruncationExact = false, Reason = snapshot.Topology is null ? "TopologyUnavailable" : "LegacyProjectionMetricsUnavailable" } };
         var options=new JsonSerializerOptions {PropertyNamingPolicy=JsonNamingPolicy.CamelCase};
         var bytes=JsonSerializer.SerializeToUtf8Bytes(snapshot,options);
         if(bytes.Length>131072 && snapshot.Topology is not null)
         {
-            snapshot=snapshot with{Topology=null};bytes=JsonSerializer.SerializeToUtf8Bytes(snapshot,options);
+            snapshot=snapshot with{Topology=null, Completeness=snapshot.Completeness with { WholeGraphUnavailable=true,Reason="StatusByteBudget" }};bytes=JsonSerializer.SerializeToUtf8Bytes(snapshot,options);
         }
         if(bytes.Length>131072 && snapshot.Diagnostics?.Devices is {} devices)
         {
-            var compact=devices.LanDevices.Select(d=>d with {Evidence=d.Evidence.Take(1).ToArray(),EvidenceOmitted=d.EvidenceOmitted+Math.Max(0,d.Evidence.Length-1)}).ToArray();
+            var compact=devices.LanDevices.Select(d=>d with {Evidence=d.Evidence.Take(1).ToArray(),EvidenceOmitted=SaturatingCount(d.EvidenceOmitted,Math.Max(0,d.Evidence.Length-1))}).ToArray();
+            var evidenceCut = devices.LanDevices.Sum(d => (long)Math.Max(0,d.Evidence.Length-1));
             do
             {
-                snapshot=snapshot with {Diagnostics=snapshot.Diagnostics with {Devices=devices with {LanDevices=compact,OmittedLanDevices=devices.OmittedLanDevices+devices.LanDevices.Length-compact.Length}}};
+                var source = devices.Completeness ?? new ProjectionCompleteness { InputTruncationExact=false };
+                snapshot=snapshot with {Diagnostics=snapshot.Diagnostics with {Devices=devices with {
+                    LanDevices=compact,OmittedLanDevices=SaturatingCount(devices.OmittedLanDevices,devices.LanDevices.Length-compact.Length),
+                    Completeness=source with { OmittedNodes=SaturatingCount(source.OmittedNodes,devices.LanDevices.Length-compact.Length),
+                        EvidenceOmitted=SaturatingAdd(source.EvidenceOmitted,evidenceCut),Reason="StatusByteBudget" } }},
+                    Completeness=snapshot.Completeness with { EvidenceOmitted=SaturatingAdd(devices.Completeness?.EvidenceOmitted ?? 0,evidenceCut) } };
                 bytes=JsonSerializer.SerializeToUtf8Bytes(snapshot,options);
                 if(bytes.Length<=131072 || compact.Length==0)break;
                 compact=compact.Take(compact.Length-1).ToArray();
@@ -77,6 +95,8 @@ public sealed class LocalMonitorStatusPublisher
         if(bytes.Length>131072)throw new IOException("Monitor snapshot exceeds limit");
         return bytes;
     }
+    private static long SaturatingAdd(long value,long delta) => delta>long.MaxValue-value ? long.MaxValue : value+delta;
+    private static int SaturatingCount(int value,int delta) => (int)Math.Min(int.MaxValue,(long)value+delta);
     public async Task RunAsync(CancellationToken cancellationToken)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));

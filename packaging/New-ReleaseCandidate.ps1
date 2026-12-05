@@ -1,11 +1,12 @@
-param([Parameter(Mandatory)][string]$OutputDirectory, [Parameter(Mandatory)][string]$MonitorPackage)
+param([Parameter(Mandatory)][string]$OutputDirectory, [Parameter(Mandatory)][string]$MonitorPackage,
+      [ValidatePattern('^[a-z][a-z0-9.-]*$')][string]$Phase = 'p3b')
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
 Push-Location $repo
 try {
     if (git status --porcelain) { throw 'Release requires a clean committed source tree' }
     $commit = (git rev-parse HEAD).Trim()
-    $version = '2.3.1-p3b-rc.' + $commit.Substring(0,12)
+    $version = '2.3.1-' + $Phase + '-rc.' + $commit.Substring(0,12)
     $id = 'HG-' + $version
     $destination = [IO.Path]::GetFullPath($OutputDirectory)
     if (Test-Path -LiteralPath $destination) { throw 'Output must be a new release directory' }

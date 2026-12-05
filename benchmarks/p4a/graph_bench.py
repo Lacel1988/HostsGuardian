@@ -14,6 +14,8 @@ from pathlib import Path
 import platform
 import random
 import sys
+import subprocess
+import types
 import time
 import tracemalloc
 
@@ -248,7 +250,7 @@ def load_product():
     render = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == 'render')
     assignment = next(n for n in render.body if isinstance(n, ast.Assign) and any(isinstance(t,ast.Name) and t.id=='signature' for t in n.targets))
     signature = compile(ast.Expression(assignment.value), 'product-render-signature', 'eval')
-    return product, lambda value: eval(signature, {'value':value})
+    return product, lambda value: eval(signature, {'value':value, 'render_signature':product.render_signature})
 
 
 def measure(operation, count, warmup=5):
@@ -274,11 +276,20 @@ def measure(operation, count, warmup=5):
                 cpuBlockMs=cpu_ms, tracedNetBytes=current-before,tracedPeakBytes=peak-before), times
 
 
-def run(output, count):
+def run(output, count, monitor_only=False, implementation=False):
     output.mkdir(parents=True,exist_ok=True)
     product, signature = load_product()
     rows, raw = [], []
-    for n in (10,50,100,250,500,1000):
+    legacy=None;legacy_signature=None
+    if implementation:
+        legacy=types.ModuleType('legacy_topology')
+        exec(subprocess.check_output(['git','show','692a845:linux-monitor/topology.py'],cwd=ROOT).decode('utf-8-sig'),legacy.__dict__)
+        old_tree=ast.parse(subprocess.check_output(['git','show','692a845:linux-monitor/topology_ui.py'],cwd=ROOT).decode('utf-8-sig'))
+        old_render=next(n for n in ast.walk(old_tree) if isinstance(n,ast.FunctionDef) and n.name=='render')
+        old_assignment=next(n for n in old_render.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='signature' for t in n.targets))
+        old_expression=compile(ast.Expression(old_assignment.value),'legacy-render-signature','eval')
+        legacy_signature=lambda value:eval(old_expression,{'value':value})
+    for n in (() if monitor_only else (10,50,100,250,500,1000)):
         for scenario in SCENARIOS:
             nodes, edges, updated, changed = fixture(n,scenario)
             expected = eligible(updated,changed,0)
@@ -336,21 +347,32 @@ def run(output, count):
             metrics,times=measure(lambda:product.validate(value,now),count)
             rows.append(dict(kind='timing',fixture=path.name,stage='product_monitor_validate',**metrics))
             raw.extend(dict(fixture=path.name,stage='product_monitor_validate',sample=i,ms=ms) for i,ms in enumerate(times))
+            if legacy:
+                legacy.validate(value,now)
+                for stage,operation in [('legacy_monitor_validate',lambda:legacy.validate(value,now)),('legacy_render_signature',lambda:legacy_signature(value))]:
+                    metrics,times=measure(operation,count)
+                    rows.append(dict(kind='timing',fixture=path.name,stage=stage,**metrics))
+                    raw.extend(dict(fixture=path.name,stage=stage,sample=i,ms=ms) for i,ms in enumerate(times))
         monitor.append(dict(fixture=path.name,status=status,reason=reason))
     boundary=json.loads((output/'boundary-network.json').read_text())
-    try:
+    if implementation:
         product.validate(boundary,datetime.fromisoformat(boundary['snapshotUtc']))
-        raise AssertionError('Expected current boundary rejection was not reproduced')
-    except ValueError as exc:
-        monitor.append(dict(fixture='boundary-network.json',status='EXPECTED_BASELINE_DEFECT',reason=str(exc)))
+        legacy.validate(boundary,datetime.fromisoformat(boundary['snapshotUtc']))
+        monitor.append(dict(fixture='boundary-network.json',status='CORRECTED_AND_LEGACY_COMPATIBLE',reason=None))
+    else:
+        try:
+            product.validate(boundary,datetime.fromisoformat(boundary['snapshotUtc']))
+            raise AssertionError('Expected current boundary rejection was not reproduced')
+        except ValueError as exc:
+            monitor.append(dict(fixture='boundary-network.json',status='EXPECTED_BASELINE_DEFECT',reason=str(exc)))
     # Renderer signature currently ignores network metadata even though draw reads its name.
     sample=json.loads((output/'topology-star-10.json').read_text())
     changed_network=json.loads(json.dumps(sample));changed_network['networks'][0]['name']='Synthetic renamed network'
-    assert signature(sample)==signature(changed_network)
+    assert (signature(sample)==signature(changed_network)) == (not implementation)
     (output/'graph-summary.jsonl').write_text(''.join(json.dumps(row)+'\n' for row in rows),encoding='utf-8')
     (output/'graph-samples.jsonl').write_text(''.join(json.dumps(row)+'\n' for row in raw),encoding='utf-8')
     (output/'monitor-compatibility.json').write_text(json.dumps(dict(fixtures=monitor,
-        networkNameOnlyChangeIgnoredByRenderSignature=True,gtkCairoPaint='UNVERIFIED; no native GTK runtime used'),indent=2),encoding='utf-8')
+        networkNameOnlyChangeIgnoredByRenderSignature=not implementation,gtkCairoPaint='Not timed in this benchmark; native functional acceptance is separate'),indent=2),encoding='utf-8')
     (output/'python-environment.json').write_text(json.dumps(dict(seed=SEED,samples=count,warmup=5,
         python=platform.python_version(),os=platform.system(),release=platform.release(),machine=platform.machine(),
         cpu=platform.processor(),clock=time.get_clock_info('perf_counter')._asdict() if hasattr(time.get_clock_info('perf_counter'),'_asdict') else str(time.get_clock_info('perf_counter')),
@@ -359,4 +381,5 @@ def run(output, count):
 
 if __name__ == '__main__':
     parser=argparse.ArgumentParser();parser.add_argument('--output',type=Path,required=True);parser.add_argument('--samples',type=int,default=200)
-    args=parser.parse_args();run(args.output,args.samples)
+    parser.add_argument('--monitor-only',action='store_true');parser.add_argument('--implementation',action='store_true')
+    args=parser.parse_args();run(args.output,args.samples,args.monitor_only,args.implementation)

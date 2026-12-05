@@ -4,6 +4,7 @@ import os
 import stat
 from datetime import datetime, timezone
 from pathlib import Path
+from topology import validate_completeness
 
 UNIT = "hostsguardian-engine.service"  # Deployment must verify this exact unit on Vivo.
 STATUS_PATH = Path("/run/hostsguardian-monitor/status.json")
@@ -28,6 +29,7 @@ def parse_snapshot(raw, main_pid, now=None):
             result[key] = value
         return result
     value = json.loads(raw, object_pairs_hook=unique)
+    validate_completeness(value.get('completeness'))
     if value.get("schemaVersion") != 1 or type(value.get("processId")) is not int or value["processId"] != main_pid or main_pid <= 0:
         raise ValueError("Wrong schema or service instance")
     timestamp = datetime.fromisoformat(value["emittedAtUtc"].replace("Z", "+00:00"))

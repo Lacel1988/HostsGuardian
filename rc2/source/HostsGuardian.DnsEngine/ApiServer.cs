@@ -25,6 +25,7 @@ public sealed partial class ApiServer : IAsyncDisposable
     private readonly EngineSettings _settings;
     private readonly EngineConfig? _legacyConfig;
     internal NetworkInfrastructureDiscovery Infrastructure { get; init; } = new();
+    private readonly IdentityProjectionCache _identityProjection = new();
     private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
     private WebApplication? _application;
     private X509Certificate2? _certificate;
@@ -54,7 +55,7 @@ public sealed partial class ApiServer : IAsyncDisposable
         _settings = settings;
         _runtimeStatus = runtimeStatus;
         if (_users is not null && runtimeStatus is EngineRuntimeStatus { Diagnostics: {} diagnostics })
-            diagnostics.UseInfrastructureProjection((rows, currentPolicy, now) => Infrastructure.Project(rows, currentPolicy, now));
+            diagnostics.UseInfrastructureProjection((rows, currentPolicy, instance, revision, now) => Infrastructure.Project(rows, currentPolicy, instance, revision, now));
     }
 
     public void Start() => StartAsync().GetAwaiter().GetResult();
@@ -326,8 +327,10 @@ public sealed partial class ApiServer : IAsyncDisposable
                     lan = observed;
                 }
                 var sampledAt = DateTimeOffset.UtcNow;
-                if (_users is not null) lan = Infrastructure.Project(lan, _policy.ReadFullPolicy().Policy, sampledAt);
-                await context.Response.WriteAsJsonAsync(DeviceIdentityProjection.Apply(lan, _policy.ReadFullPolicy().Policy, sampledAt));
+                var discoveryPolicy = _policy.ReadFullPolicy();
+                lan = _users is not null ? Infrastructure.Project(lan, discoveryPolicy.Policy, discoveryPolicy.InstanceId, discoveryPolicy.Revision, sampledAt) :
+                    _identityProjection.Get(discoveryPolicy.Policy, discoveryPolicy.InstanceId, discoveryPolicy.Revision).Apply(lan, sampledAt);
+                await context.Response.WriteAsJsonAsync(lan);
                 return true;
             case "/v3/infrastructure" when _users is not null:
                 var snapshotTime = DateTimeOffset.UtcNow;

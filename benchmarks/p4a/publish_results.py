@@ -27,18 +27,23 @@ SOURCE=['rc2/source/HostsGuardian.Core/Services/TopologyProjection.cs',
         'linux-monitor/topology.py','linux-monitor/topology_ui.py']
 
 
-def publish(source,target):
+def publish(source,target,implementation=False):
     target=target.resolve()
     if not target.is_relative_to((ROOT/'benchmarks/p4a/results').resolve()):
         raise ValueError('Publish target must be inside benchmarks/p4a/results')
     changed=subprocess.check_output(['git','diff','HEAD','--name-only','--','rc2','linux-monitor'],cwd=ROOT,text=True)
     if changed.strip():raise ValueError('Product source changed; re-audit baseline before packaging')
+    if target.exists() and any(target.iterdir()):raise ValueError('Refusing to overwrite retained results')
     target.mkdir(parents=True,exist_ok=True)
-    for name in SUMMARY:
+    summaries=(['implementation-summary.jsonl','implementation-environment.json','graph-summary.jsonl',
+                'python-environment.json','monitor-compatibility.json','capacity-boundaries.json','policy-budget.jsonl']
+               if implementation else SUMMARY)
+    raw_names=['implementation-samples.jsonl','graph-samples.jsonl'] if implementation else RAW
+    for name in summaries:
         # Portable publication bytes; raw gzip retains the original recording bytes.
         (target/name).write_bytes((source/name).read_bytes().replace(b'\r\n',b'\n'))
     counts={}
-    for name in RAW:
+    for name in raw_names:
         data=(source/name).read_bytes();counts[name]=len(data.splitlines())
         with (target/(name+'.gz')).open('wb') as stream:
             with gzip.GzipFile(filename='',fileobj=stream,mode='wb',mtime=0) as compressed:compressed.write(data)
@@ -56,6 +61,28 @@ def publish(source,target):
                     'Fixture policies at 250/500/1000 registrations fail the unchanged 49152-byte canonical policy budget; direct Core stress seams only',
                     'GTK/Cairo widget paint and production concurrency/lock contention were not benchmarked'],
         sourceBlobs={name:subprocess.check_output(['git','rev-parse','HEAD:'+name],cwd=ROOT,text=True).strip() for name in SOURCE})
+    if implementation:
+        measured_sources=SOURCE+['rc2/source/HostsGuardian.Core/Services/IdentityProjectionIndex.cs',
+            'rc2/source/HostsGuardian.Core/Services/ObservationProjectionIndex.cs',
+            'rc2/source/HostsGuardian.Core/Models/ProjectionCompleteness.cs',
+            'rc2/source/HostsGuardian.RegressionTests/Fixtures/LegacyDeviceIdentityProjection.cs',
+            'rc2/source/HostsGuardian.RegressionTests/Fixtures/LegacyTopologyProjection.cs',
+            'benchmarks/p4a/ProductionProbe/Program.cs','benchmarks/p4a/ProductionProbe/ProductionProbe.csproj',
+            'benchmarks/p4a/graph_bench.py']
+        manifest.update(mode='implementation',comparisonCommit='692a845f4dce83b169dd8bbf75c209824a33e619',
+            sourceBlobs={name:subprocess.check_output(['git','rev-parse','HEAD:'+name],cwd=ROOT,text=True).strip() for name in measured_sources},
+            scope='Windows workstation, synthetic method calls; native Linux functional tests documented separately',
+            limitations=[
+                'One workstation/process per suite; no affinity/frequency lock; background desktop activity not suppressed',
+                'Final C# and Monitor suites run sequentially after functional tests; preserved legacy and current methods share their respective process',
+                '200 samples per case yield descriptive P99, about two tail observations; not a latency SLO',
+                'C# wall/allocation exclude JSONL recording; CPU blocks include it; allocation covers all process threads',
+                'Concurrent stage is one eight-reader batch plus invalidation, not individual request latency or live Engine contention',
+                'Heap/RSS are process context; Python traced net/peak is one separately instrumented call, not cumulative allocation',
+                '250/500/1000 policies exceed unchanged 49152-byte admission budget; direct stress seams only',
+                'Publisher serialization uses a synthetic LocalMonitorSnapshot, without OS discovery or service startup',
+                'GTK/Cairo redraw is functionally accepted on native Linux, not timed; no production capacity claim',
+                'Python hash seed not pinned; generated fixtures and numeric seed deterministic'])
     manifest['files']={p.name:dict(bytes=p.stat().st_size,sha256=hashlib.sha256(p.read_bytes()).hexdigest()) for p in target.iterdir() if p.name!='manifest.json' and p.is_file()}
     (target/'manifest.json').write_bytes((json.dumps(manifest,indent=2)+'\n').encode('utf-8'))
     print(json.dumps(dict(published=len(manifest['files']),rawSampleCounts=counts,totalRawSamples=sum(counts.values()))))
@@ -63,4 +90,5 @@ def publish(source,target):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser();parser.add_argument('--input',required=True,type=Path);parser.add_argument('--target',required=True,type=Path)
-    args=parser.parse_args();publish(args.input,args.target)
+    parser.add_argument('--implementation',action='store_true')
+    args=parser.parse_args();publish(args.input,args.target,args.implementation)

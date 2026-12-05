@@ -12,5 +12,8 @@ public sealed record DeviceDiagnosticsSnapshot(int SchemaVersion, string Instanc
 {
     public LanDeviceObservation[] LanDevices { get; init; } = [];
     public int OmittedLanDevices { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ProjectionCompleteness? Completeness { get; init; }
+    public long ObservationGeneration { get; init; }
     public string DiscoveryStatus { get; init; } = "Passive host evidence only; visibility is incomplete.";
 }

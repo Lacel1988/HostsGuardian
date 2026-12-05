@@ -394,7 +394,8 @@ class Monitor(Gtk.Application):
                 following = child.get_next_sibling(); self.incident_box.remove(child); child = following
         self.device_diagnostics.accept(self.history.current)
         self.device_view.render(self.device_diagnostics)
-        self.topology_view.render(snapshot.get("topology") if snapshot and self.history.current else None)
+        self.topology_view.render(snapshot.get("topology") if snapshot and self.history.current else None,
+                                  snapshot.get("completeness") if snapshot and self.history.current else None)
         self.topology_view.validator_health(snapshot.get('validator') if snapshot and self.history.current else None)
         self.render_diagnostics()
 

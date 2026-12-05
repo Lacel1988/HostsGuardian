@@ -17,6 +17,7 @@ internal sealed class NetworkInfrastructureDiscovery(Func<InfrastructureLink[]> 
     private const int MaximumQueries = 16;
     private static readonly TimeSpan HistoryWindow = TimeSpan.FromMinutes(5);
     private readonly SemaphoreSlim refresh = new(1);
+    private readonly IdentityProjectionCache identity = new();
     private int nextTarget;
     private InfrastructureLink[] projectionLinks = [];
     private sealed record RouterResult(string Router, string Interface, DateTimeOffset AttemptAtUtc,
@@ -133,7 +134,9 @@ internal sealed class NetworkInfrastructureDiscovery(Func<InfrastructureLink[]> 
     // Read-only composition of existing bounded name evidence and user metadata.
     // No DNS probes, policy writes or identity binding are performed here.
     internal LanDeviceObservation[] Project(LanDeviceObservation[] observations, FullDnsPolicy policy, DateTimeOffset now) =>
-        DeviceIdentityProjection.Apply(ApplyCached(observations, now, Volatile.Read(ref projectionLinks)), policy, now);
+        Project(observations, policy, "", null, now);
+    internal LanDeviceObservation[] Project(LanDeviceObservation[] observations, FullDnsPolicy policy, string instance, long? revision, DateTimeOffset now) =>
+        identity.Get(policy, instance, revision).Apply(ApplyCached(observations, now, Volatile.Read(ref projectionLinks)), now);
 
     internal LanDeviceObservation[] Apply(LanDeviceObservation[] observations, DateTimeOffset now) =>
         ApplyCached(observations, now, links());

@@ -16,9 +16,10 @@ public sealed class DeviceDnsDiagnosticsStore
     private readonly object _gate=new();
     private readonly Dictionary<string,Row> _rows=new();
     private long _evicted;
+    private readonly HostsGuardian.Core.Services.IdentityProjectionCache _identity = new();
     // Composition installs the existing cache projection; invoked after releasing the counter gate.
-    internal Func<LanDeviceObservation[], FullDnsPolicy, DateTimeOffset, LanDeviceObservation[]> ProjectLan { get; set; }
-        = (rows, policy, now) => HostsGuardian.Core.Services.DeviceIdentityProjection.Apply(rows, policy, now);
+    internal Func<LanDeviceObservation[], FullDnsPolicy, DateTimeOffset, LanDeviceObservation[]>? ProjectLan { get; set; }
+    internal Func<LanDeviceObservation[], FullDnsPolicy, string, long?, DateTimeOffset, LanDeviceObservation[]>? ProjectLanVersioned { get; set; }
     private static void Increment(long[] counts,int index) { if(counts[index]<long.MaxValue) counts[index]++; }
     private void Purge(DateTimeOffset now)
     {
@@ -97,7 +98,11 @@ public sealed class DeviceDnsDiagnosticsStore
             snapshot = new(1,instance,now,revision,WindowSeconds,MaximumSources,_evicted,devices)
                 {LanDevices=[],DiscoveryStatus=HostsGuardian.Core.Services.LanDiscoveryRefresh.LastReport+" "+HostsGuardian.Core.Services.FingerprintDiscovery.LastReport};
         }
-        var lan = HostsGuardian.Core.Services.LanObservationStore.Shared.Observe(network, now);
-        return snapshot with { LanDevices = ProjectLan(HostsGuardian.Core.Services.LanObservationStore.Correlate(lan, snapshot.Devices), policy, now) };
+        var read = HostsGuardian.Core.Services.LanObservationStore.Shared.ObserveRead(network, now);
+        var lan = HostsGuardian.Core.Services.LanObservationStore.Correlate(read.Observations, snapshot.Devices);
+        var projected = ProjectLanVersioned is {} versioned ? versioned(lan, policy, instance, revision, now) :
+            ProjectLan is {} legacy ? legacy(lan, policy, now) : _identity.Get(policy, instance, revision).Apply(lan, now);
+        return snapshot with { LanDevices = projected, ObservationGeneration = read.Generation,
+            Completeness = read.Completeness with { RetainedHistory = projected.Count(o => o.Identity?.ObservedHostnameHistorical == true || o.LastObservedUtc < now.AddMinutes(-5)) } };
     }
 }

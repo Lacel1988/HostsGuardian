@@ -2,6 +2,22 @@
 
 ## Current planning gate — 2026-12-05
 
+The long-term direction is [HostsGuardian Evolution – AiSeNa Product Vision](PRODUCT_VISION.md), with separate [visual/interaction](AISENA_VISUAL_INTERACTION_CONCEPT.md) and [topology](TOPOLOGY_VISUALIZATION_CONCEPT.md) concepts. Backend reliability → architectural consolidation → a unified visual product/AiSeNa integration is a strategic direction, not a rigid serial mandate. One-hardware operation, unified installation and a central GUI are goals; platform, framework, migration order and intelligence architecture remain open. No migration or new GUI is authorized by these documents.
+
+Orchestrator/Auditor: **DETACHED / INACTIVE / DEFERRED INDEFINITELY**. Retain source, GOV and historical evidence without activation, removal or redesign. It is not a dependency of normal development, build/test, one-hardware consolidation, GUI/AiSeNa or final product acceptance. Compatibility with the evolution architecture is unproven. A later optional review may retain, simplify, redesign, partially reuse or retire it; no outcome is predetermined. Engine authentication/RBAC/binding/policy/audit/privilege boundaries remain mandatory.
+
+### Evolution mapping of the preserved P0-P9 phases
+
+| Phase | Strategic role |
+| --- | --- |
+| P0-P3 | Preserved functional, security and validation foundation. |
+| P4/A and P4/A-I | Research, shared data contracts and justified indexed-identity/integrity improvements. Full delta remains an optional later optimization, not a separate mandatory phase. |
+| P4/B | Topology visualization and unified surface requirements; implementation after accepted visual reference and architecture decision. A complete interim Linux Monitor rewrite is not required by default. |
+| P5 | Infrastructure discovery and supported network sensing. |
+| P6 | AiSeNa intelligence and text/voice interaction, subject to measurable capability decisions. |
+| P7 | Architecture/security audit and consolidation requirements, not an Orchestrator prerequisite. |
+| P8-P9 | Preserved historical Orchestrator redesign/reintegration ideas; deferred indefinitely and not mandatory development or product-acceptance gates. |
+
 P3/C is PASS and closed for the accepted scope after its authorized final maintenance; prior scoped evidence and capability limits are preserved in [closure](P3C-FINAL-MAINTENANCE-CLOSURE.md). The separately authorized P4/A investigation and isolated benchmark are complete; [the report](P4A-NETWORK-GRAPH-SCALABILITY-REPORT.md) separates measured results, model assumptions and unverified production behavior. Product changes and P4/B/P5 implementation require a new scope decision. Orchestrator/Auditor remains outside normal development and was not activated.
 
 ### P4/A — Investigation, algorithms, scaling and DNS admission
@@ -32,7 +48,7 @@ P1/B preserved the reviewed source checkpoint locally and on GitHub. P1/C establ
 
 P1/D and P2 require separate authorization and their detailed approved scope. They are not executed automatically by P1/C. Preserve historical worktrees, backups, release artifacts and evidence; do not make a second active repository or C–D synchronization a prerequisite.
 
-The Development Orchestrator stays DETACHED / INACTIVE through P0–P7. P7 assesses legacy compatibility, P8 redesigns the Orchestrator, and P9 performs controlled reintegration. Existing GOV, RBAC, DeviceId, policy and privacy requirements remain in force.
+Historical P0-P9 planning included P7 legacy compatibility, P8 Orchestrator redesign and P9 reintegration. Those records are retained; the current strategic gate above supersedes their formerly mandatory interpretation. No GOV or historical evidence is rewritten. RBAC, DeviceId, policy and privacy requirements remain in force independently of Orchestrator status.
 
 ## P2 implementation record
 
@@ -48,7 +64,7 @@ Investigate evidence-based grouping of the domains used by a service. Define cat
 
 ## AiSeNa
 
-AiSeNa is a proposed development direction. Define its scope and acceptance criteria before claiming an integration. Preserve the boundary that AI analyzes and suggests; authorized users decide and the Engine executes. No AI deployment or automatic policy authority is approved by this documentation.
+The [product vision](PRODUCT_VISION.md) defines AiSeNa as the future central visual and interaction element of the whole product. [The interaction concept](AISENA_VISUAL_INTERACTION_CONCEPT.md) preserves abstract geoid identity, vertical navigation, Hungarian/English text/voice/click interaction and three later visual alternatives. These are intended capabilities, not delivered intelligence or a framework decision. The Engine retains execution authority and required approvals; no automatic policy authority or AI deployment is approved here.
 
 ## Monitoring and user experience
 
