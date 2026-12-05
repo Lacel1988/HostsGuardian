@@ -4,6 +4,8 @@
 
 HostsGuardian combines an independent Linux DNS Engine, shared .NET Core policy and identity models, and a Windows WPF Control Center. Authorized users manage DNS rules through authenticated HTTPS; the Engine owns enforcement and persistent state.
 
+**Current checkpoint, 2026-12-05:** [P4/A-I source and RC acceptance](docs/P4AI-INDEXED-IDENTITY-GRAPH-INTEGRITY-REPORT.md) records indexed identity, graph integrity and explicit omission/redraw corrections, Windows/native Linux checks and 147600 new synthetic samples. No production deployment occurred. [Product Vision](docs/PRODUCT_VISION.md) defines future central AiSeNa interaction and one-hardware goals with open technology choices. Current production evidence and remaining limits are in [Current State](docs/CURRENT_STATE.md); the P1/C statements below retain their dated historical scope.
+
 **Development baseline:** `dev/v3`, derived from the preserved P1/B checkpoint `04aa35a0e8a5ded5216475b0652253b4e15e6685`. The P1/C workspace migration and its verification builds are not a production release.
 
 **Documented deployed release:** `HG-2.3.1-v3-sync-e0708a1a-b88ad05aff18`, with live functional evidence dated **2026-11-17**. The currently installed/running production state was **not reverified** during P1/C on 2026-11-28.
@@ -14,6 +16,7 @@ HostsGuardian combines an independent Linux DNS Engine, shared .NET Core policy 
 - [Architecture and configuration](docs/ARCHITECTURE.md)
 - [Single Active Repository decision](docs/ADR-0001-single-active-repository.md)
 - [Validation results](docs/VALIDATION.md)
+- [AiSeNa product vision](docs/PRODUCT_VISION.md) · [Visual interaction](docs/AISENA_VISUAL_INTERACTION_CONCEPT.md) · [Topology concept](docs/TOPOLOGY_VISUALIZATION_CONCEPT.md)
 - [Known limitations](docs/KNOWN_LIMITATIONS.md) · [Roadmap](docs/ROADMAP.md)
 - [Earlier release history](docs/RELEASE_HISTORY.md) · [Historical provenance/privacy review](docs/RELEASE_PROVENANCE.md)
 
@@ -35,9 +38,9 @@ The November 17 record demonstrates global DNS policy, an authenticated infrastr
 | Linux DNS Engine | Executes authorized rules; owns DNS, policy persistence, HTTPS management and authorization |
 | Windows WPF | Presents readback and authenticated controls; never becomes a DNS gateway |
 | Linux monitoring | Observes runtime evidence without independent policy authority |
-| AiSeNa / AI direction | Planned analysis and suggestions; no completed production integration or autonomous write authority is claimed |
+| AiSeNa / AI direction | Future central visual/interaction product; intelligence, voice and unified GUI remain planned; Engine execution boundaries stay mandatory |
 
-Clients send DNS directly to the Engine. Systemd owns the Linux service lifecycle. The **Development Orchestrator is retired, DETACHED / INACTIVE**; normal development uses Git and .NET directly. Historical Orchestrator/Auditor material remains preserved.
+Clients send DNS directly to the Engine. Systemd owns the Linux service lifecycle. **Orchestrator/Auditor: DETACHED / INACTIVE / DEFERRED INDEFINITELY**; no development/build/test/consolidation/GUI/AiSeNa/final-acceptance dependency. P8/P9 remain optional historical roadmap entries, compatibility and later disposition undecided. Source/GOV/evidence are preserved; Engine security remains mandatory.
 
 ## Develop and validate
 

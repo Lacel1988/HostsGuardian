@@ -21,6 +21,7 @@ See the [implementation report](P4AI-INDEXED-IDENTITY-GRAPH-INTEGRITY-REPORT.md)
 | New method-level benchmark integrity | 147600 raw samples, 738 timing cases; hashes/P50/P95/P99 verified |
 | Preserved P4/A evidence | 207400 raw samples, 1037 timing cases; byte-identical result directory |
 | Native Monitor package and extracted direct-launch smoke | PASS; no install or service action |
+| Actual RC artifacts | 50 manifest hashes / 4 assembly versions / 4 launcher checks PASS; native RC DLLs 11 groups; published WPF 21/35 checks |
 
 The final defensive array-copy/saturating-compaction refinements were rechecked with the relevant 11-group suite after the full run. Counts overlap; native Linux is functional evidence, not a second-platform performance run. Windows GTK skips were resolved by native tests rather than relaxing assertions. The Linux stage contains only reviewed source and isolated synthetic fixtures; production services/configuration and limits were not touched. Native full Windows-specific source/history checks were not claimed. Raw logs and test images remain private. Public synthetic timing data and measured source blobs are retained in the [new manifest](../benchmarks/p4a/results/20261205-implementation/manifest.json).
 

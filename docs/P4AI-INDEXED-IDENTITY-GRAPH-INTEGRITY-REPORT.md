@@ -149,7 +149,13 @@ GOV, Orchestrator/Auditor forrás, validator, binding producer/store, DNS UDP/TC
 
 A natív Monitor-jelölt `0.4.3+p4ai.07060a1d72f8`, a csomag SHA256 értéke `aa0538da51565a7925c6176ef0cbe9d25cb99ff8f254fb68a762c0843fdfd515`. Felhasználói Linux package-build és a tényleges deb-extractionből indított `--smoke-check` PASS; applicationStarted=false, serviceActions=false, Cairo/topology import működik. Nincs csomagtelepítés vagy szolgáltatásvezérlés.
 
-A közös RC végső manifest-, forráseredet-, assembly-version- és launcher-ellenőrzésének eredménye a záró candidate-receiptben kerül rögzítésre. A candidate előkészítése nem production kiadásváltás. Production telepítés és élő acceptance külön felhatalmazásra vár.
+A közös candidate **HG-2.3.1-p4ai-rc.97d36645bd64**, teljes build-source commitja `97d36645bd6405b4b9d9b4405882e5789007607a`. Az implementációhoz képest ez csak elfogadási dokumentációt/szintetikus eredményeket ad; az `rc2`, `linux-monitor` és `packaging` termékforrás diffje üres. A Monitor fent megadott verziója a változatlan `07060a1` termékforrást azonosítja. A kibontott csomag mind a 13 telepített fájlja a Git-forráshoz ellenőrzött; a privát build-könyvtár 0700, a control-könyvtár dpkg által elfogadott 0775, az indító 0755.
+
+A helyi RC a Git-en kívüli `local-artifacts/p4ai/HG-2.3.1-p4ai-rc.97d36645bd64` könyvtárban található. A `release.json` 50 fájlt fed le, SHA256 értéke `7a48f11f5c7e2eed552a48fdb6321034ad1b88adda39787d0a7058dbfa7b6e76`. Mind az 50 hash PASS; négy Engine/Core/WPF assembly ProductVersion értéke `2.3.1-p4ai-rc.97d36645bd64`. A launcher négy izolált ellenőrzése PASS: helyes csomag elfogadása, hibás verzió, path traversal és artifact-tampering elutasítása, alkalmazásindítás nélkül.
+
+A tényleges RC WPF binárisai 21/35 projection checket teljesítettek. A tényleges RC Core/Engine DLL-ek natív Linuxon, elkülönített regressziós hostban mind a 11 indexed-projection csoportot teljesítették. A Windows→Linux átvitel utáni DLL-hash-ek megegyeznek: Core `c0ad0ea359e458e1f0e7c6ffec24d06a7b45d2ea0f36bc73d8288bf9bd116604`, Engine `7363260f73e8724559537b9e110797202064edac3451271d93b49d3cbee7144b`. Engine szolgáltatás nem indult. A privát candidate-receipt, build-inputs és natív package/source/launch receipt megmarad.
+
+**RC-előkészítés: PASS.** A candidate nem production kiadásváltás. Telepítés, szolgáltatásreadiness és élő acceptance külön felhatalmazásra vár; a framework-dependent .NET 8 cél runtime-ját és a Monitor rendszerfüggőségeit egy későbbi rolloutnak is ellenőriznie kell.
 
 ## 16. Minősítések
 
@@ -160,10 +166,13 @@ A közös RC végső manifest-, forráseredet-, assembly-version- és launcher-e
 | Windows/natív Linux releváns regresszió | PASS; környezeti skip és átfedés fent dokumentált |
 | Benchmark-integritás/kompatibilitás | PASS; 147600 új minta, 738 timing case, 60 javított export + boundary |
 | Stratégiai dokumentáció és section 19 | PASS; tervezett képességek nem elkészültként állítva |
+| RC-előkészítés és tényleges artifact-ellenőrzés | PASS; manifest/metadata/launcher/natív DLL/WPF/package-source |
 | Production rollout/capacity/long-running concurrency | UNVERIFIED ebben a fázisban; production változatlan |
 | 86 történeti DNS-elutasítás | OPEN |
 | Jövőbeli platform/GUI/intelligencia/delta döntés | OPEN; nincs implementációs felhatalmazás |
 | Biztonságot gyengítő vagy Orchestrator-aktiváló művelet | BLOCK a feladat hatókörén kívül |
+
+**P4/A-I végső minősítés: PASS a jóváhagyott forrás-, stratégia-, izolált validáció- és RC-előkészítési hatókörben.** Nincs lezárást akadályozó REVISE vagy BLOCK. Ez nem teljes termékelfogadás, production deployment PASS vagy a dokumentált OPEN/UNVERIFIED képességek lezárása. A végső publikáció kizárólag jelentés/állapot/README dokumentációt ad a változatlan candidate-forráshoz; a helyi Git- és távoli branch-azonosság ellenőrzése a publikáció után történik.
 
 ## 17. Roadmap és termékvízió összhangja
 

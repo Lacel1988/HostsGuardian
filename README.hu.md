@@ -4,6 +4,8 @@
 
 A HostsGuardian önálló Linux DNS Engine-ből, közös .NET Core policy- és identitásmodellből, valamint Windows WPF Control Centerből áll. Az Engine hajtja végre az engedélyezett szabályokat; a WPF hitelesített HTTPS-kapcsolaton kezel és olvas vissza állapotot.
 
+**Aktuális checkpoint, 2026-12-05:** a [P4/A-I jelentés](docs/P4AI-INDEXED-IDENTITY-GRAPH-INTEGRITY-REPORT.md) rögzíti az indexelt identitást, gráfintegritási és omission/redraw javításokat, a Windows/natív Linux elfogadást, 147600 új szintetikus mintát és az előkészített RC-t. Production telepítés nem történt. A [termékvízió](docs/PRODUCT_VISION.md), [vizuális interakció](docs/AISENA_VISUAL_INTERACTION_CONCEPT.md) és [topológiai koncepció](docs/TOPOLOGY_VISUALIZATION_CONCEPT.md) jövőbeli AiSeNa/egyhardveres célokat őriz, nyitott technológiával. A friss production bizonyíték az [aktuális állapotban](docs/CURRENT_STATE.md) található; az alábbi P1/C állítások a dátumuk szerinti történeti checkpointot írják le.
+
 **Fejlesztési alap:** `dev/v3`, a megőrzött `04aa35a0e8a5ded5216475b0652253b4e15e6685` P1/B checkpointból. A P1/C migráció és ellenőrző build nem új termékkiadás.
 
 **Dokumentált telepített kiadás:** `HG-2.3.1-v3-sync-e0708a1a-b88ad05aff18`. A 2026. november 17-i éles bizonyíték történeti referencia; a jelenleg futó production állapotot a november 28-i migráció nem ellenőrizte újra.
@@ -45,7 +47,7 @@ A tesztkészletek átfednek; számaik nem adhatók össze egyedi tesztszámként
 
 ## Működési határok és tervek
 
-Az Orchestrator visszavont, **DETACHED / INACTIVE**. A történeti GOV-, Auditor- és gate-bizonyítékok megmaradnak. A migráció nem telepített és nem módosított éles policyt.
+Orchestrator/Auditor: **DETACHED / INACTIVE / DEFERRED INDEFINITELY**. Nem előfeltétele a fejlesztésnek, buildnek/tesztnek, konszolidációnak, GUI-nak, AiSeNa működésének vagy végső termékelfogadásnak. P8/P9 opcionális történeti roadmap-elemek; a kompatibilitás és a későbbi megtartás/átalakítás/kivezetés nincs eldöntve. A forrás, GOV és bizonyítékok megmaradnak; az Engine biztonsági határa kötelező.
 
 Az **AiSeNa és a Service-Aware DNS Policy tervezett irány**, nem kész production képesség. A DNS-policy csak az Engine-hez eljutó kérésekre érvényesül; cache, IPv6, alternatív DNS és DoH befolyásolhatja az alkalmazások viselkedését. Privát mentés, tanúsítvány, hitelesítő és felhasználói adat nem kerül a repositoryba.
 
