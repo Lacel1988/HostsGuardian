@@ -74,7 +74,15 @@ public sealed class DnsRequestProcessor
         { var blocked = DnsProtocol.BuildBlockedResponse(request, question, _blockedAddress); Telemetry.Blocked(); Telemetry.Devices.Outcome(deviceKey,"Blocked",DateTimeOffset.UtcNow); Activity.Record(fullPolicy, decision, "Blocked", DateTimeOffset.UtcNow); Observations.Complete(context,"ResponsePrepared",blocked,System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds); return blocked; }
 
         var result = await _upstream.ForwardAsync(request, cancellationToken);
-        if (result.Outcome == UpstreamOutcome.Response) { Telemetry.Allowed(); Telemetry.Devices.Outcome(deviceKey,"Allowed",DateTimeOffset.UtcNow); Activity.Record(fullPolicy, decision, "Allowed", DateTimeOffset.UtcNow); Observations.Complete(context,"ResponsePrepared",result.Response,System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds); return result.Response; }
+        if (result is { Outcome: UpstreamOutcome.Response, Response: { } response })
+        {
+            if (context.Transport == DnsTransport.Udp) response = DnsProtocol.FitUdpResponse(request, question, response);
+            Telemetry.Allowed();
+            Telemetry.Devices.Outcome(deviceKey, "Allowed", DateTimeOffset.UtcNow);
+            Activity.Record(fullPolicy, decision, "Allowed", DateTimeOffset.UtcNow);
+            Observations.Complete(context, "ResponsePrepared", response, System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+            return response;
+        }
         if (result.Outcome == UpstreamOutcome.Cancelled) { Observations.Complete(context,"Cancelled",null,System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds); Telemetry.Cancelled(); Telemetry.Devices.Outcome(deviceKey,"Cancelled",DateTimeOffset.UtcNow); return null; }
         var failure = DnsProtocol.BuildServerFailure(request, question);
         Telemetry.Failed(); Telemetry.Devices.Outcome(deviceKey,"Servfail",DateTimeOffset.UtcNow); Activity.Record(fullPolicy, decision, "Failed", DateTimeOffset.UtcNow); Observations.Complete(context,"ResponsePrepared",failure,System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds); return failure;

@@ -13,7 +13,7 @@ public sealed record UpstreamResult(
     UpstreamOutcome Outcome, byte[]? Response = null, int Attempts = 0,
     bool UsedFallback = false, UpstreamOutcome? LastFailure = null);
 
-/// <summary>Bounded UDP attempts, optional configured fallback, and response correlation.</summary>
+/// <summary>Bounded upstream attempts with same-endpoint TCP recovery on correlated UDP truncation.</summary>
 public sealed class UpstreamDnsForwarder
 {
     private readonly DnsTelemetry? _telemetry;
@@ -61,7 +61,7 @@ public sealed class UpstreamDnsForwarder
                 _telemetry?.Attempt(usedFallback ? 1 : 0, last.Outcome, System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds, attempts > 1, usedFallback);
                 if (last.Outcome == UpstreamOutcome.Cancelled)
                     return last with { Attempts = attempts, UsedFallback = usedFallback };
-                if (last.Outcome is UpstreamOutcome.Response or UpstreamOutcome.Truncated)
+                if (last.Outcome == UpstreamOutcome.Response)
                     return Complete(last with { Attempts = attempts, UsedFallback = usedFallback });
                 _log.Warning("Upstream", last.Outcome.ToString());
                 // A datagram too large for UDP cannot succeed at another endpoint.
@@ -86,14 +86,35 @@ public sealed class UpstreamDnsForwarder
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(_timeoutMs);
+        var udp = await AttemptUdpAsync(request, endpoint, deadline.Token, cancellationToken).ConfigureAwait(false);
+        if (udp.Outcome != UpstreamOutcome.Truncated) return udp;
+
+        _telemetry?.UpstreamUdpTruncated();
+        if (cancellationToken.IsCancellationRequested) return new(UpstreamOutcome.Cancelled);
+        _telemetry?.BeginUpstreamTcpRecovery();
+        var outcome = UpstreamOutcome.TransportFailure;
+        try
+        {
+            var tcp = await AttemptTcpAsync(request, endpoint, deadline.Token, cancellationToken).ConfigureAwait(false);
+            outcome = tcp.Outcome;
+            return tcp;
+        }
+        finally { _telemetry?.EndUpstreamTcpRecovery(outcome); }
+    }
+
+    private async Task<UpstreamResult> AttemptUdpAsync(byte[] request, IPEndPoint endpoint,
+        CancellationToken deadline, CancellationToken cancellationToken)
+    {
+        if (request.Length > 65507) return new(UpstreamOutcome.TransportFailure);
         var invalidPackets = 0;
         try
         {
             using var socket = new UdpClient(AddressFamily.InterNetwork);
-            await socket.SendAsync(request.AsMemory(), endpoint, deadline.Token).ConfigureAwait(false);
+            await socket.SendAsync(request.AsMemory(), endpoint, deadline).ConfigureAwait(false);
             while (true)
             {
-                var response = await socket.ReceiveAsync(deadline.Token).ConfigureAwait(false);
+                var response = await socket.ReceiveAsync(deadline).ConfigureAwait(false);
+                deadline.ThrowIfCancellationRequested();
                 if (!response.RemoteEndPoint.Equals(endpoint) ||
                     !DnsProtocol.IsMatchingResponse(request, response.Buffer))
                 {
@@ -103,9 +124,7 @@ public sealed class UpstreamDnsForwarder
                 }
                 if ((response.Buffer[2] & 2) != 0)
                     return new UpstreamResult(UpstreamOutcome.Truncated);
-                if ((response.Buffer[3] & 15) == 2)
-                    return new UpstreamResult(UpstreamOutcome.ServerFailure);
-                return new UpstreamResult(UpstreamOutcome.Response, response.Buffer);
+                return ClassifyResponse(response.Buffer);
             }
         }
         catch (OperationCanceledException)
@@ -115,4 +134,31 @@ public sealed class UpstreamDnsForwarder
         }
         catch (SocketException) { return new UpstreamResult(UpstreamOutcome.TransportFailure); }
     }
+
+    private static async Task<UpstreamResult> AttemptTcpAsync(byte[] request, IPEndPoint endpoint,
+        CancellationToken deadline, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var client = new TcpClient(endpoint.AddressFamily);
+            await client.ConnectAsync(endpoint.Address, endpoint.Port, deadline).ConfigureAwait(false);
+            using var stream = client.GetStream();
+            await TcpDnsFraming.WriteAsync(stream, request, deadline).ConfigureAwait(false);
+            var response = await TcpDnsFraming.ReadAsync(stream, deadline).ConfigureAwait(false);
+            deadline.ThrowIfCancellationRequested();
+            if (response is null || (response[2] & 2) != 0 || !DnsProtocol.IsMatchingResponse(request, response))
+                return new(UpstreamOutcome.InvalidResponse);
+            return ClassifyResponse(response);
+        }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested)
+        { return new(cancellationToken.IsCancellationRequested ? UpstreamOutcome.Cancelled : UpstreamOutcome.Timeout); }
+        catch (Exception exception) when (exception is InvalidDataException or EndOfStreamException)
+        { return new(UpstreamOutcome.InvalidResponse); }
+        catch (Exception exception) when (exception is SocketException or IOException)
+        { return new(UpstreamOutcome.TransportFailure); }
+    }
+
+    private static UpstreamResult ClassifyResponse(byte[] response) => (response[3] & 15) == 2
+        ? new(UpstreamOutcome.ServerFailure)
+        : new(UpstreamOutcome.Response, response);
 }

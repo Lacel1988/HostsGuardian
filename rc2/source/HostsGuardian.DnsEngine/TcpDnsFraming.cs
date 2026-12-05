@@ -25,10 +25,10 @@ public static class TcpDnsFraming
     {
         if (payload.Length is < MinimumMessageLength or > MaximumMessageLength)
             throw new InvalidDataException("Unsupported DNS response length");
-        var prefix = new byte[2];
-        BinaryPrimitives.WriteUInt16BigEndian(prefix, (ushort)payload.Length);
+        var frame = new byte[2 + payload.Length];
+        BinaryPrimitives.WriteUInt16BigEndian(frame, (ushort)payload.Length);
+        payload.CopyTo(frame, 2);
         // NetworkStream.WriteAsync sends the complete supplied memory; it handles partial socket writes.
-        await stream.WriteAsync(prefix, cancellationToken).ConfigureAwait(false);
-        await stream.WriteAsync(payload, cancellationToken).ConfigureAwait(false);
+        await stream.WriteAsync(frame, cancellationToken).ConfigureAwait(false);
     }
 }

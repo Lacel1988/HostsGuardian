@@ -6,6 +6,10 @@ namespace HostsGuardian.DnsEngine;
 
 public static class DnsProtocol
 {
+    private const int ClassicUdpPayload = 512;
+    private const ushort MaximumUdpPayload = 1232;
+    private const ushort OptRecord = 41;
+
     public readonly struct DnsQuestion
     {
         public DnsQuestion(string qName, ushort qType, ushort qClass, int questionEndOffset)
@@ -141,13 +145,71 @@ public static class DnsProtocol
         var records = ReadU16(response, 6) + ReadU16(response, 8) + ReadU16(response, 10);
         for (var record = 0; record < records; record++)
         {
-            if (!TrySkipName(response, ref offset) || offset + 10 > response.Length) return false;
-            var dataLength = ReadU16(response, offset + 8);
-            offset += 10;
-            if (offset + dataLength > response.Length) return false;
-            offset += dataLength;
+            if (!TrySkipRecord(response, ref offset, out _)) return false;
         }
         return offset == response.Length;
+    }
+
+    internal static byte[] FitUdpResponse(byte[] request, DnsQuestion question, byte[] response)
+    {
+        if (response.Length <= ClassicUdpPayload) return response;
+        var clientOpt = FindEdns(request, question.QuestionEndOffset);
+        var limit = clientOpt is int opt
+            ? Math.Clamp((int)ReadU16(request, opt + 2), ClassicUdpPayload, MaximumUdpPayload)
+            : ClassicUdpPayload;
+        if (response.Length <= limit) return response;
+
+        // Discard whole sections. Slicing bytes could leave broken RRs or compression references.
+        var flags = (ushort)((ReadU16(response, 2) | 0x0200) & ~0x0020); // rebuild without asserting AD
+        var truncated = BuildQuestionResponse(request, question, flags,
+            clientOpt.HasValue ? 11 : 0);
+        if (clientOpt is int client)
+        {
+            WriteU16(truncated, 10, 1);
+            var start = truncated.Length - 11; // root owner followed by the fixed OPT fields
+            WriteU16(truncated, start + 1, OptRecord);
+            WriteU16(truncated, start + 3, MaximumUdpPayload);
+            if (TryParseQuestion(response, out var upstreamQuestion) &&
+                FindEdns(response, upstreamQuestion.QuestionEndOffset) is int upstream)
+                truncated[start + 5] = response[upstream + 4]; // extended RCODE
+            truncated[start + 7] = (byte)(request[client + 6] & 0x80); // EDNS DO bit
+        }
+        return truncated;
+    }
+
+    // EDNS(0) uses one root-owned OPT in the additional section. Ignore invalid
+    // advertisements when choosing a safe UDP size, including duplicate OPTs.
+    private static int? FindEdns(byte[] message, int offset)
+    {
+        var additional = ReadU16(message, 10);
+        if (additional == 0) return null;
+        var firstAdditional = ReadU16(message, 6) + ReadU16(message, 8);
+        int? opt = null;
+        for (var i = 0; i < firstAdditional + additional; i++)
+        {
+            var owner = offset;
+            if (!TrySkipRecord(message, ref offset, out var header)) return null;
+            if (ReadU16(message, header) != OptRecord) continue;
+            if (i < firstAdditional || opt.HasValue || message[owner] != 0 || message[header + 5] != 0)
+                return null;
+            for (var option = header + 10; option < offset;)
+            {
+                if (offset - option < 4) return null;
+                option += 4 + ReadU16(message, option + 2);
+                if (option > offset) return null;
+            }
+            opt = header;
+        }
+        return offset == message.Length ? opt : null;
+    }
+
+    private static bool TrySkipRecord(byte[] message, ref int offset, out int header)
+    {
+        header = 0;
+        if (!TrySkipName(message, ref offset) || offset + 10 > message.Length) return false;
+        header = offset;
+        offset += 10 + ReadU16(message, offset + 8);
+        return offset <= message.Length;
     }
 
     private static bool TryReadQuestionName(byte[] message, out byte[] identity, bool foldCase = true)
@@ -186,14 +248,17 @@ public static class DnsProtocol
         return false;
     }
 
-    public static byte[] BuildServerFailure(byte[] request, DnsQuestion question)
+    public static byte[] BuildServerFailure(byte[] request, DnsQuestion question) =>
+        BuildQuestionResponse(request, question, (ushort)(0x8082 | (ReadU16(request, 2) & 0x7910)));
+
+    private static byte[] BuildQuestionResponse(byte[] request, DnsQuestion question, ushort flags, int extraLength = 0)
     {
         // Re-encode the question so compressed requests never leave dangling pointers.
         if (!TryReadQuestionName(request, out var name, foldCase: false))
             throw new ArgumentException("Invalid request question", nameof(request));
-        var response = new byte[12 + name.Length + 4];
+        var response = new byte[12 + name.Length + 4 + extraLength];
         response[0] = request[0]; response[1] = request[1];
-        WriteU16(response, 2, (ushort)(0x8082 | (ReadU16(request, 2) & 0x7910)));
+        WriteU16(response, 2, flags);
         WriteU16(response, 4, 1);
         Buffer.BlockCopy(name, 0, response, 12, name.Length);
         var offset = 12 + name.Length;

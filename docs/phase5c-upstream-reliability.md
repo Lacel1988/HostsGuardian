@@ -1,6 +1,14 @@
-> Historical pre-RC.2 material. Statements below describe their original milestone, not current release acceptance. Start at [Current State](CURRENT_STATE.md) for the RC.2 baseline.
+> This page preserves the original pre-RC.2 milestone. The Stage 1 residual correction below describes the current upstream transport.
 
 # Phase 5C: bounded UDP work and upstream reliability
+
+## Current RC.2 behavior after the Stage 1 residual correction
+
+Each configured attempt starts with UDP. A correlated UDP response with TC set allows one TCP exchange with the same address and port using the attempt's remaining deadline. The UDP socket is released before TCP opens. The frame uses a two-byte unsigned length, exact reads and a single write for prefix and message. A complete answer must match ID, QR, opcode, question count, wire name, type and class and satisfy the existing section and record-length checks. TCP EOF before a complete response, invalid framing, mismatched responses and a TCP answer with TC set fail the attempt. A TCP timeout, connection or stream failure, or upstream SERVFAIL follows the same primary retries and configured fallback order as the other failure categories. Cancellation closes the socket and stops the sequence. A fresh TCP connection belongs to only one attempt. [RFC 1035 §4.2](https://www.rfc-editor.org/rfc/rfc1035.html#section-4.2) · [RFC 7766 §§7–8](https://www.rfc-editor.org/rfc/rfc7766.html#section-7) · [RFC 5452 §9.1](https://www.rfc-editor.org/rfc/rfc5452.html#section-9.1)
+
+The configured maximum is still six attempts of at most 10 seconds each, or two attempts of 2.5 seconds by default. Each attempt can make one UDP send and one TCP connection; TCP recovery consumes the remaining time without changing admission limits. The existing policy decision runs before forwarding on both downstream transports. UDP replies are limited to 512 bytes without valid EDNS(0), or the advertised size clamped to 512–1232 bytes. The local upper bound is a conservative implementation choice. A larger valid reply becomes a fresh question-only TC response, with a minimal OPT when the client sent valid EDNS(0). Downstream TCP returns the full correlated result up to the 65,535-byte DNS message limit. [RFC 1035 §4.2](https://www.rfc-editor.org/rfc/rfc1035.html#section-4.2) · [RFC 6891 §§6.2–7](https://www.rfc-editor.org/rfc/rfc6891.html#section-6.2)
+
+The additive `upstreamTcpRecovery` diagnostics field counts UDP truncations, TCP attempts, successes, timeouts, transport failures, invalid responses, upstream SERVFAIL, cancellations and active/peak TCP work. The original resolver and health counters count each composite UDP/TCP attempt once, using its final outcome. The existing last upstream outcome describes the completed resolution. No per-query log or payload field was added. [Windows and Linux validation](WINDOWS_ENGINE_POC_STAGE1_REPORT.md#stage-1-residual-correction)
 
 ## Ownership and admission
 
@@ -36,7 +44,7 @@ The upstream source address/port, transaction ID, QR, opcode, one-question count
 
 For a valid supported one-question client query, upstream failure returns SERVFAIL, preserving ID, question, RD and CD, with no answer/authority/additional records. Compressed questions are re-encoded to avoid dangling pointers. Unsupported opcodes, multi-question packets and malformed/unparsed questions are dropped (TCP closes for a null result), not blindly forwarded. The existing domain question parser does not support a root-only question. Existing A/AAAA local blocking and domain-selection behavior are preserved.
 
-TC is distinct: a correlated truncated upstream reply produces Truncated, no additional UDP retries/fallback, then client SERVFAIL. Complete resolution of large/truncated upstream answers needs upstream TCP. It is deliberately NOT implemented in Phase 5C; TCP clients currently use the same UDP upstream and cannot recover this case. This is a known interoperability limitation, not a claim of complete recursive-resolver compatibility. See [RFC 1035](https://www.rfc-editor.org/rfc/rfc1035#section-7.3) and [RFC 5452](https://www.rfc-editor.org/rfc/rfc5452#section-9.1).
+At the original Phase 5C milestone, a correlated TC reply ended the sequence as Truncated and produced SERVFAIL. Upstream TCP support was deferred until the Stage 1 residual correction described above.
 
 ## Passive status and bounded logs
 

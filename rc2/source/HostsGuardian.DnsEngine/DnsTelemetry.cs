@@ -42,6 +42,9 @@ public sealed class DnsTelemetry
     public DeviceDnsDiagnosticsStore Devices { get; } = new();
     private long _udp, _tcp, _allowed, _blocked, _failed, _rejected, _drops, _cancelled, _servfail;
     private long _attempts, _timeouts, _upstreamFailures, _retries, _fallback, _tcpRejected, _transportFailures;
+    private long _udpTruncated, _recoveryAttempts;
+    private readonly long[] _recoveryOutcomes = new long[Enum.GetValues<UpstreamOutcome>().Length];
+    private int _recoveryActive, _recoveryPeak;
     private int _current, _peak, _udpCurrent, _tcpCurrent, _connections;
     private sealed class Resolver
     { public required string Address; public long Attempts, Timeouts, Failures, Retries, Fallback, LastAt; public int LastOutcome; public readonly RollingLatency Latency = new(); }
@@ -72,6 +75,28 @@ public sealed class DnsTelemetry
     public void Rejected(bool capacity = false) { if (capacity) Interlocked.Increment(ref _drops); else Interlocked.Increment(ref _rejected); }
     public void Cancelled() => Interlocked.Increment(ref _cancelled);
     public void TransportFailed() => Interlocked.Increment(ref _transportFailures);
+    internal void UpstreamUdpTruncated() => Interlocked.Increment(ref _udpTruncated);
+    internal void BeginUpstreamTcpRecovery()
+    {
+        Interlocked.Increment(ref _recoveryAttempts);
+        var active = Interlocked.Increment(ref _recoveryActive);
+        int peak;
+        do { peak = Volatile.Read(ref _recoveryPeak); if (peak >= active) break; }
+        while (Interlocked.CompareExchange(ref _recoveryPeak, active, peak) != peak);
+    }
+    internal void EndUpstreamTcpRecovery(UpstreamOutcome outcome)
+    {
+        Interlocked.Increment(ref _recoveryOutcomes[(int)outcome]);
+        Interlocked.Decrement(ref _recoveryActive);
+    }
+    internal UpstreamTcpRecoveryCounters UpstreamTcpRecovery()
+    {
+        long Count(UpstreamOutcome outcome) => Interlocked.Read(ref _recoveryOutcomes[(int)outcome]);
+        return new(Interlocked.Read(ref _udpTruncated), Interlocked.Read(ref _recoveryAttempts),
+            Count(UpstreamOutcome.Response), Count(UpstreamOutcome.Timeout), Count(UpstreamOutcome.TransportFailure),
+            Count(UpstreamOutcome.InvalidResponse), Count(UpstreamOutcome.ServerFailure), Count(UpstreamOutcome.Cancelled),
+            Volatile.Read(ref _recoveryActive), Volatile.Read(ref _recoveryPeak));
+    }
     public void Connection(bool entering) { if (entering) Interlocked.Increment(ref _connections); else Interlocked.Decrement(ref _connections); }
     public void RejectConnection() => Interlocked.Increment(ref _tcpRejected);
     public void Attempt(int resolverIndex, UpstreamOutcome outcome, double elapsedMs, bool retry, bool fallback)
@@ -82,9 +107,9 @@ public sealed class DnsTelemetry
         if (retry) { Interlocked.Increment(ref _retries); Interlocked.Increment(ref resolver.Retries); }
         if (fallback) { Interlocked.Increment(ref _fallback); Interlocked.Increment(ref resolver.Fallback); }
         if (outcome == UpstreamOutcome.Timeout) { Interlocked.Increment(ref _timeouts); Interlocked.Increment(ref resolver.Timeouts); }
-        if (outcome is not (UpstreamOutcome.Response or UpstreamOutcome.Truncated or UpstreamOutcome.Cancelled))
+        if (outcome is not (UpstreamOutcome.Response or UpstreamOutcome.Cancelled))
         { Interlocked.Increment(ref _upstreamFailures); Interlocked.Increment(ref resolver.Failures); }
-        if (outcome is UpstreamOutcome.Response or UpstreamOutcome.Truncated)
+        if (outcome == UpstreamOutcome.Response)
         { UpstreamLatency.Record(elapsedMs); resolver.Latency.Record(elapsedMs); }
     }
     public DnsCounters Counters()
@@ -107,7 +132,7 @@ public sealed class DnsTelemetry
         var at = Interlocked.Read(ref resolver.LastAt);
         if (at == 0 || Stopwatch.GetElapsedTime(at).TotalSeconds > RollingLatency.WindowSeconds) return "NotMeasured";
         return (UpstreamOutcome)Volatile.Read(ref resolver.LastOutcome) switch
-        { UpstreamOutcome.Response or UpstreamOutcome.Truncated => "RecentSuccess", UpstreamOutcome.Cancelled => "Cancelled", _ => "RecentFailure" };
+        { UpstreamOutcome.Response => "RecentSuccess", UpstreamOutcome.Cancelled => "Cancelled", _ => "RecentFailure" };
     }
     public ResolverDiagnostics[] Resolvers() => _resolvers.Select(r => new ResolverDiagnostics(r.Address,
         Interlocked.Read(ref r.Attempts), Interlocked.Read(ref r.Timeouts), Interlocked.Read(ref r.Failures),

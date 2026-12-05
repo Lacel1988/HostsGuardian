@@ -244,23 +244,8 @@ internal static class Phase5CTests
             Check(result.Outcome == UpstreamOutcome.InvalidResponse && result.Response == null && result.Attempts == 1, "Invalid packet returned");
         });
 
-        await asyncTest("Phase5C truncation is explicit terminal failure and produces SERVFAIL without policy mutation", async () =>
-        {
-            await using var f = new Fixture(directory, true);
-            using var deadline = Deadline();
-            var rules = new RuleStore("truncation");
-            var policy = new PolicyApplicationService(rules, new PolicyPersistence(f.Settings.PolicyFilePath));
-            Check(policy.Replace(new[] { "explicit.invalid" }).Success, "Fixture commit failed");
-            var before = policy.ReadPolicy(); var bytes = File.ReadAllBytes(f.Settings.PolicyFilePath);
-            var processor = new DnsRequestProcessor(rules, f.Settings, new UpstreamDnsForwarder(f.Settings), policy.State);
-            var exchange = processor.ProcessAsync(Query(), deadline.Token);
-            var received = await f.Primary.ReceiveAsync(deadline.Token);
-            var truncated = Reply(received.Buffer); truncated[2] |= 2;
-            await f.Primary.SendAsync(truncated, received.RemoteEndPoint, deadline.Token);
-            var failure = await exchange;
-            Check(failure != null && (failure[3] & 15) == 2 && (failure[2] & 2) == 0 && f.Fallback.Available == 0, "TC treated as complete or retried over UDP");
-            Check(policy.ReadPolicy().Revision == before.Revision && File.ReadAllBytes(f.Settings.PolicyFilePath).SequenceEqual(bytes), "Failure changed policy");
-        });
+        await asyncTest("Phase5C correlated truncation recovers once or returns SERVFAIL without policy mutation",
+            () => UpstreamTcpRecoveryTests.VerifyPolicyAndRecoveryAsync(directory));
 
         await asyncTest("Phase5C upstream SERVFAIL is retried but NXDOMAIN remains a valid terminal answer", async () =>
         {

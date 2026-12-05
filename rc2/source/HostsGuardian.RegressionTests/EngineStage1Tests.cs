@@ -112,12 +112,15 @@ internal static class EngineStage1Tests
                 name, qtype, rcode, answer, responseHex = Convert.ToHexString(reply) });
         }
 
-        async Task Measure(FixtureProcess process, IPAddress address, bool tcp, string session)
+        async Task Measure(FixtureProcess process, IPAddress address, bool tcp, string session, bool recover = false)
         {
             const int sampleCount = 1000;
-            var before = (await Diagnostics(http, token, session, ct)).Counters;
+            var before = await Diagnostics(http, token, session, ct);
             var samples = new double[sampleCount];
-            var query = Query(Allowed, 1);
+            var query = Query(recover ? Truncated : Allowed, 1);
+            process.Process.Refresh();
+            var cpuStart = process.Process.TotalProcessorTime;
+            var interval = Stopwatch.StartNew();
             for (var i = 0; i < 50; i++) ValidateReply(query, await Exchange(address, dnsPort, tcp, query, ct), 0, Answer, 60);
             for (var i = 0; i < samples.Length; i++)
             {
@@ -127,14 +130,20 @@ internal static class EngineStage1Tests
                 ValidateReply(query, reply, 0, Answer, 60);
             }
             Array.Sort(samples);
-            var after = (await Diagnostics(http, token, session, ct)).Counters;
-            var errors = after.Failed - before.Failed;
-            var timeouts = after.UpstreamTimeouts - before.UpstreamTimeouts;
-            var drops = after.CapacityDropped - before.CapacityDropped;
+            process.Process.Refresh();
+            var cpuMs = (process.Process.TotalProcessorTime - cpuStart).TotalMilliseconds;
+            var elapsedMs = interval.Elapsed.TotalMilliseconds;
+            var after = await Diagnostics(http, token, session, ct);
+            var errors = after.Counters.Failed - before.Counters.Failed;
+            var timeouts = after.Counters.UpstreamTimeouts - before.Counters.UpstreamTimeouts;
+            var drops = after.Counters.CapacityDropped - before.Counters.CapacityDropped;
+            var recoveries = after.UpstreamTcpRecovery!.Succeeded - before.UpstreamTcpRecovery!.Succeeded;
+            Check(recoveries == (recover ? sampleCount + 50 : 0) && after.UpstreamTcpRecovery.Active == 0,
+                "Unexpected TCP recovery count or outstanding connection");
             Check(errors == 0 && timeouts == 0 && drops == 0, "Baseline observed unexpected DNS failures");
-            measurements.Add(new { family = address.AddressFamily.ToString(), transport = tcp ? "TCP" : "UDP",
+            measurements.Add(new { family = address.AddressFamily.ToString(), transport = tcp ? "TCP" : "UDP", recover,
                 samples = sampleCount, warmup = 50, p50Ms = samples[499], p95Ms = samples[949], p99Ms = samples[989],
-                errors, timeouts, drops, process = process.Process.Id });
+                errors, timeouts, drops, recoveries, cpuMs, elapsedMs, process = process.Process.Id });
         }
 
         async Task CheckTopology(FixtureProcess process, string instance)
@@ -235,19 +244,23 @@ internal static class EngineStage1Tests
             await Dns(IPAddress.Loopback, false, Timeout, 1, 2, null, 0);
             await Dns(IPAddress.Loopback, false, Retry, 1, 0, Answer, 60);
             foreach (var tcp in new[] { false, true })
-                await Dns(IPAddress.Loopback, tcp, Truncated, 1, 2, null, 0);
+                await Dns(IPAddress.Loopback, tcp, Truncated, 1, 0, Answer, 60);
             Check(upstream.Count(Timeout) == 2 && upstream.Count(Retry) == 2 && upstream.Count(Truncated) == 2 &&
-                upstream.TcpConnections == 0, "Unexpected retry or upstream TCP behavior");
+                upstream.TcpConnections == 2, "Unexpected retry or upstream TCP behavior");
             await RejectMalformed(IPAddress.Loopback, dnsPort, ct);
             var diagnostic = await Diagnostics(http, token, firstSession, ct);
             Check(diagnostic.InstanceId == firstInstance && diagnostic.Counters.UpstreamTimeouts == 3 &&
-                diagnostic.Counters.UpstreamRetries == 2 && diagnostic.Counters.Servfail == 3 &&
+                diagnostic.Counters.UpstreamRetries == 2 && diagnostic.Counters.Servfail == 1 &&
                 diagnostic.Counters.Rejected == 2 && diagnostic.Counters.CapacityDropped == 0, "Diagnostic counters mismatch");
-            cases.Add(new { failureCounters = diagnostic.Counters, upstreamTcpConnections = upstream.TcpConnections });
+            Check(diagnostic.UpstreamTcpRecovery is { UdpTruncated: 2, Attempts: 2, Succeeded: 2, Active: 0 },
+                "HTTPS recovery telemetry mismatch");
+            cases.Add(new { failureCounters = diagnostic.Counters, upstreamTcpConnections = upstream.TcpConnections,
+                tcpRecovery = diagnostic.UpstreamTcpRecovery });
             await CheckTopology(process, firstInstance);
-            Pass("Timeout/retry, known upstream TC behavior, malformed DNS and topology/diagnostics");
+            Pass("Timeout/retry, upstream TCP recovery, malformed DNS and topology/diagnostics");
 
             await Measure(process, IPAddress.Loopback, false, firstSession);
+            await Measure(process, IPAddress.Loopback, false, firstSession, recover: true);
             await Measure(process, IPAddress.Loopback, true, firstSession);
             lifecycle.Add(new { name = "ipv4", startupMs, resources, shutdown = await process.StopAsync(ct) });
         }

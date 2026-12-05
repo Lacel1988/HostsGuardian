@@ -13,6 +13,9 @@ public sealed record EnginePressure(int CurrentRequests, int PeakRequests, int U
     int TcpCurrentRequests, int TcpConnections, int TcpConnectionCapacity, long CapacityDrops);
 public sealed record EngineResources(double UptimeSeconds, double? CpuPercent, long? WorkingSetBytes,
     int ProcessId, DateTimeOffset StartedAtUtc, string Revision);
+public sealed record UpstreamTcpRecoveryCounters(long UdpTruncated, long Attempts, long Succeeded,
+    long Timeouts, long TransportFailures, long InvalidResponses, long ServerFailures, long Cancelled,
+    int Active, int PeakActive);
 public sealed record HealthComponent(string Component, string State, string? IncidentId, DateTimeOffset? SinceUtc);
 public sealed record OperationalEvent(long Sequence, string InstanceId, string IncidentId, string Component,
     string Type, string Severity, DateTimeOffset OccurredAtUtc, string State, string SummaryId, string? RecoveryOf);
@@ -22,4 +25,8 @@ public sealed record EngineDiagnosticsSnapshot(int SchemaVersion, string Instanc
     DnsCounters Counters, EnginePressure Pressure, LatencySummary UpstreamLatency,
     LatencySummary ProcessingLatency, ResolverDiagnostics[] Resolvers, EngineResources Resources,
     string Health, HealthComponent[] Components)
-{ public DeviceDiagnosticsSnapshot? Devices { get; init; } }
+{
+    public DeviceDiagnosticsSnapshot? Devices { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public UpstreamTcpRecoveryCounters? UpstreamTcpRecovery { get; init; }
+}

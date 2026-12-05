@@ -1,8 +1,8 @@
 # AiSeNa – Windows Engine PoC, Stage 1
 
-2026-12-05 · `dev/v3` · **PASS** az izolált host működése és a mért Windows–Linux paritás · **REVISE** a csonkolt upstream válasz TCP-helyreállítása · **BLOCK** az éles átvétel a külön platformkapuk teljesítéséig.
+2026-12-05 · `dev/v3` · **PASS** az izolált host és az upstream TCP-helyreállítás. Az éles átvétel **BLOCK** a külön platformkapuk teljesítéséig. A mért eredmények a [residual correction](#stage-1-residual-correction) szakaszban, az eredeti `REVISE` megállapítások a történeti Stage 1 feljegyzésben szerepelnek.
 
-## Git-állapot és vizsgálati alap
+## Eredeti Stage 1 Git-állapot és vizsgálati alap
 
 | Azonosító | Érték |
 | --- | --- |
@@ -138,3 +138,69 @@ Natív .NET 8 Linuxon azonos argumentumokkal fut a runner. A közvetlen konzolos
 **OPEN** a történeti 86 DNS-elutasítás. **UNVERIFIED** az upstream TCP-helyreállításon túli teljes resolver-kompatibilitás, éles kliensenkénti policy-hatás, Windows szolgáltatásfiók, capture, hosszú távú terhelés és az éles `WholeGraphUnavailable` UI-eset. Az SCM-regisztráció, a capture-komponens és az egyhardveres éles átvétel a következő külön elfogadási kapukhoz tartozik. Orchestrator/Auditor **DETACHED / INACTIVE / DEFERRED INDEFINITELY**.
 
 A publikáció az implementáció forrását, a regressziós futtatót és ezt a jelentést tartalmazza. A Vivo production Engine és Validator szolgáltatásain, a routeren, a kliens DNS-konfigurációján és a Windows Firewallon nem történt művelet.
+
+## Stage 1 residual correction
+
+2026-12-05 · Kiindulási HEAD `1f91d70`, eredeti Stage 1 host `5067b59`. **PASS** a TCP fallback implementáció és a célzott Windows–Linux validáció. A közös upstream forwarder korábban a megfelelően korrelált UDP TC választ terminális eredményként kezelte, a kérésfeldolgozó ezért SERVFAIL-t készített. Ez a Phase 5C-ben feljegyzett funkcionális hiány volt mindkét platformon. [Phase 5C és jelenlegi szerződés](phase5c-upstream-reliability.md)
+
+### Implementáció és diagnosztika
+
+- A hordozható forwarder egy korrelált UDP TC után ugyanazon a címen és porton elvégez egy DNS-over-TCP cserét. A connect, write és exact read az eredeti UDP-kísérletből fennmaradó határidőt használja. A hibás TCP-válasz vagy TCP-hiba a meglévő próbálkozási sorrendbe tér vissza. A configured primary és fallback, a legfeljebb hat kísérlet, a teljes konfigurálható I/O-keret és a worker/kapcsolat admission limitek megmaradtak. A TCP socket minden befejezési úton felszabadul.
+- A framing két bájtos, 65 535 bájt a DNS-üzenet felső határa. A válasz elfogadásához egyező ID, QR, opcode, egy kérdés, név, osztály és típus, valamint teljes RR-határok kellenek. A válaszoldali TCP TC hibás választ jelent. Az upstream UDP TC kiváltó feltétel; az egyes downstream UDP-csomagokhoz érvényes EDNS(0) nélkül 512 bájt, érvényes EDNS(0)-nal 512–1232 bájt a továbbított válasz határa. A határ felett az Engine teljes kérdésszekciót tartalmazó TC-jelzett választ épít, EDNS-kérésnél minimális OPT-tal. A downstream TCP teljes választestet fogad.
+- A globális és eszközszintű kiértékelés az upstream művelet előtt fut. A helyi Block nem indít UDP- vagy TCP-upstream forgalmat. A korábbi TC → SERVFAIL tesztet sikeres, tartalmilag igazolt helyreállítás és ismételt, TCP-n kapott TC miatti SERVFAIL váltotta fel. Mindkét esetben változatlan policy-revízió és fájlbájtok az elvárás.
+- A `/v2/diagnostics` opcionális `upstreamTcpRecovery` mezője az UDP truncation, TCP attempts/success, timeout, transport failure, invalid response, upstream SERVFAIL, cancellation és active/peak értékeket mutatja. A meglévő összesített timeout, retry, failure, resolver health és végső outcome a teljes próbálkozást egy egységként számolja. A mező csak összesített számlálókból áll, a meglévő naplók kategória szerint korlátozottak.
+
+### Natív socketes eredmények
+
+| Vizsgálat | Windows és natív Linux |
+| --- | --- |
+| Normál UDP és TC → TCP recovery | **PASS** IPv4 és IPv6 downstream UDP/TCP. Az A-válasz teljes fejlécét és rekordját, illetve TCP-n a teljes 65 535 bájtos TXT-választ ellenőriztük. |
+| Klasszikus és EDNS válaszkeret | **PASS** 512 bájtos klasszikus keret, 128 bájtot hirdető kliensnél 512-es alsó határ, érvényes EDNS-nél teljes 900 bájtos válasz, nagy hirdetésnél 1232 bájtos policy-maximum. A TC, szekciószámlálók, kérdés és szintetizált OPT is ellenőrizve. |
+| Framing és korreláció | **PASS** darabokban érkező prefix és payload, túl rövid keret, csonka frame, korai EOF, hibás transaction ID, question vagy opcode és ismételt TCP TC. Nem korrelált UDP TC-re nem indult TCP. |
+| Hiba, retry és fallback | **PASS** TCP connect refusal, timeout, cancellation, valamint két hibás primary recovery után az előírt fallback végponton indított és sikeresen végigvitt UDP→TCP kísérlet. A teljes kísérletsorozat 3, a fallback kísérlet 1. |
+| Konkurencia és leállítás | **PASS** tartósan várakozó TCP recovery mellett sikeres normál A és helyi sinkhole válasz. A cancellation és a leállítás után upstream EOF, nulla aktív recovery és újraköthető DNS socket. |
+| Policy és binding kontroll | **PASS** Block/sinkhole, Allow és policy-readback. A Stage 1 host Validator nélkül üres bindingot jelzett. A szintetikus pozitív, hiányzó, lejárt, ellentmondó és megosztott forrásra vonatkozó policy-határok bizonyítékai a korábbi suite-ban és a most újrafuttatott safe binding részhalmazban szerepelnek. |
+
+A fókuszált suite 26 teljes válaszának SHA-256-a páronként egyezett Windows és Linux között. A folyamaton kívüli Stage 1 retry/HTTPS/policy/lifecycle futás 29 rögzített DNS-válasza bájtra egyezett. A két összehasonlítás átfed. A Windows runtime .NET 8.0.17, a natív Linux worker Ubuntu 24.04.5 / .NET 8.0.34 volt.
+
+### Erőforrás és határidő
+
+Mindegyik sor 1000 mért, ellenőrzött A-kérést és előtte 50 bemelegítő kérést használt. A latency kliensoldali round trip, az Engine CPU-idő a teljes mérési szakaszra, bemelegítéssel együtt értendő. Mind a négy sorban 0 hiba, timeout és capacity drop. A recovery sorok 1050 lezárt sikeres TCP-helyreállítást mértek, a sorok végén 0 aktív kapcsolattal.
+
+| Gép | Downstream IPv4 UDP útvonal | P50 ms | P95 ms | P99 ms | Engine CPU-idő s |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Windows | Normál UDP upstream | 0,942 | 1,304 | 2,092 | 1,56 |
+| Windows | TCP recovery | 1,482 | 2,044 | 2,514 | 2,52 |
+| Natív Linux | Normál UDP upstream | 0,290 | 0,390 | 1,045 | 0,92 |
+| Natív Linux | TCP recovery | 0,491 | 1,147 | 1,718 | 1,80 |
+
+| Gép | TCP timeout ms | UDP + TCP közös határidő ms | Megszakítástól TCP EOF-ig ms | Normál + Block, várakozó recovery mellett ms | Függő recovery leállítása ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Windows | 302,9 | 304,4 | 0,47 | 2,29 | 0,74 |
+| Natív Linux | 300,6 | 300,0 | 0,33 | 1,29 | 0,56 |
+
+Az IPv4 Engine peak working set a teljes fixture, a menedzsment-auth és mindkét mérési útvonal mellett Windows-on 211,0 MiB, Linuxon 214,8 MiB volt. A közös határidő kontrolljában a fixture az UDP TC-t 210 ms után küldte, a 300 ms-os kísérleti keretbe a TCP is beleszámított. A mérések helyi, szintetikus baseline-ok külön hardveren. A production workload, WAN és terhelési SLA **UNVERIFIED**.
+
+### Regressziós futtatók hálózati ellenőrzése
+
+**PASS** a Release build és az auditált Windows/natív Linux részhalmaz. Mindkét platformon a Stage 1 host 7 forgatókönyv-csoportja, a recovery runner 5 csoportja, a binding automation 64, az indexed projection 11 és a scoped validation 19 csoportja ment át. A build 7 meglévő Windows warninggal készült. A csoportok átfednek.
+
+Az audit a `FixturePorts.Dns` wildcard foglalását, a `DualStackTests` IPv6 wildcard kontrollját, a `Phase5CTests` wildcard DNS-életcikluspróbáit és az `InfrastructureTests` által indított wildcard Engine-t azonosította. A fingerprint/discovery mód eléri az infrastruktúra-suite-ot, ezért ezt is kihagytuk. Az érintett assertionök és listener-célok megmaradtak. A kiválasztott futások TCP/UDP loopback, lokális Unix socket vagy in-process evidence útvonalat használnak. A Windows Sandbox futtató nem állt rendelkezésre, a meglévő Hyper-V Linux tesztgép offline volt, és a natív worker unprivileged hálózati namespace próbái elutasítást adtak. A teljes suite futása **UNVERIFIED**. A korábbi 390/390 bizonyíték történeti marad.
+
+### Artifactok és takarítási döntés
+
+| Korábbi Stage 1 regressziós scratch | Logikai fájlméret | Tartalom és eredet |
+| --- | ---: | --- |
+| Binding automation, sikeres futás | 6512 bájt | Nyolc szintetikus policy/audit fájl |
+| Indexed projection | 0 bájt | Üres futáskönyvtár |
+| Fingerprint/discovery | 1522 bájt | Két szintetikus infrastruktúra-policy/audit fájl |
+| Scoped validation | 0 bájt | Üres futáskönyvtár |
+| Binding automation, korábbi Unix-socket útvonalhossz-hiba | 4427 bájt | Négy szintetikus policy/audit fájl |
+
+Az öt pontos abszolút útvonalat, fájlnevet, méretet és függőségi eredményt a Git által kihagyott `local-artifacts/windows-engine-stage1-residual/run-*/stage1-scratch-inventory.private.json` tartalmazza. A pillanatfelvételben nulla processz-parancssor hivatkozott ezekre a könyvtárakra és mind a 14 fájl kizárólagos olvasásra megnyitható volt. A megőrzendő logokat és DNS-bizonyítékokat a korábbi Stage 1 artifact könyvtár tárolja. Mind az öt könyvtár újragenerálható, és a pillanatfelvétel alapján eltávolításra jelölhető. Külön jóváhagyás után a privát jegyzék öt pontos könyvtárát egyenként lehet kiválasztani, a méret és a fájllista ismételt ellenőrzésével. Az előző törlési blokkot tiszteletben tartva mind az öt megmaradt.
+
+A mostani futás saját Windows-regressziós scratch könyvtára és a natív forrásstaging a bizonyítékok mentése után eltávolításra került. A Stage 1 runtime gyökerek, credentialök és saját folyamatok felszabadultak. A lokális `platform-parity.json`, `combined-measurements.json`, fixture-naplók és privát jegyzék megmaradtak. Mérési DLL SHA-256 Windows `F42E1BC7F217F5D097A991205D05D17C6FA4315029AA7706711ED1E4DA14F519`, natív Linux `26B398B52443A2103A3176240669D2FC0B56C0DE78FCAFF5470B426A0E8BF5D3`.
+
+### Lezárás
+
+A Stage 1 upstream TCP recovery residual **PASS**, a korábbi **REVISE** tétel lezárható. A Windows Service PoC megkezdését jelenleg nem akadályozza igazolt funkcionális hiba. A teljes regresszió, szolgáltatásfiókos ACL és kulcskezelés, SCM-életciklus, Windows Validator IPC/capture, teljes hálózati resolver-lefedettség és éles egyhardveres migráció **UNVERIFIED**. A production átvétel **BLOCK** a külön kapuk teljesítéséig. A történeti 86 DNS-elutasítás oka továbbra is **OPEN**. Az Adaptive Storage & Memory Infrastructure követelményei és nyitott technológiaválasztása a roadmapen és backlogban látható. Orchestrator/Auditor **DETACHED / INACTIVE / DEFERRED INDEFINITELY**. [Roadmap](ROADMAP.md) · [Backlog](IDEAS_BACKLOG.md)

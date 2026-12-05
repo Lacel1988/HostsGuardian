@@ -114,7 +114,10 @@ public sealed class EngineDiagnostics
                 _telemetry.UpstreamLatency.Snapshot(), _telemetry.ProcessingLatency.Snapshot(), _telemetry.Resolvers(),
                 new((ticks - _startTicks) / (double)Stopwatch.Frequency, _cpu, memory, Environment.ProcessId, _started,
                     typeof(EngineDiagnostics).Assembly.GetName().Version?.ToString() ?? "Unknown"), Health.Overall, Health.Components())
-                { Devices = ReadDeviceDiagnostics(policy, DateTimeOffset.UtcNow) };
+                {
+                    Devices = ReadDeviceDiagnostics(policy, DateTimeOffset.UtcNow),
+                    UpstreamTcpRecovery = _telemetry.UpstreamTcpRecovery()
+                };
         }
     }
     private DeviceDiagnosticsSnapshot ReadDeviceDiagnostics(PolicyStateSnapshot policy, DateTimeOffset now)

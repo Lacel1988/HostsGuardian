@@ -44,4 +44,6 @@ Second-level evidence-based analysis and explainable recommendations; future cen
 
 ## Existing ideas and technical debt
 
+Adaptive Storage & Memory Infrastructure retains configurable storage locations, quotas, retention and Storage & Memory Settings. Validate SQLite and codec candidates in .NET before selecting either technology. [Storage lifecycle](STORAGE_AND_ARTIFACT_LIFECYCLE_CONCEPT.md) · [Adaptive storage and compression pilot](AISENA_ADAPTIVE_STORAGE_AND_COMPRESSION_RESEARCH.md)
+
 Service-Aware DNS Policy; WPF device-details refresh; WPF focus-test stability; CA1416 and CS4014 warnings; SDK/dependency lock; reproducible release builds. P7 carries architecture/security/consolidation audit. Historical P8 redesign and P9 controlled reintegration remain optional, deferred ideas under the strategic status above. No prior idea/evidence is deleted. Delta/full-rebuild switching and DNS admission remain measurement-driven technical opportunities; the historical 86 rejects stay OPEN.

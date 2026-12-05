@@ -7,6 +7,12 @@ using HostsGuardian.Core.Models;
 using HostsGuardian.Core.Services;
 using HostsGuardian.DnsEngine;
 
+if (args is ["--upstream-tcp-recovery", var recoveryArtifacts])
+{
+    await UpstreamTcpRecoveryTests.RunAsync(recoveryArtifacts);
+    return;
+}
+
 if (args is ["--engine-stage1", var stage1Artifacts, var stage1Engine])
 {
     await EngineStage1Tests.RunAsync(stage1Artifacts, stage1Engine);
