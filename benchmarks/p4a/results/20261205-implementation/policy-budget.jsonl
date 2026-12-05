@@ -1,0 +1,60 @@
+{"n":10,"scenario":"star","canonicalAdmission":true,"reason":null,"directInputPolicyBytes":2402,"projectionSeamOnly":false}
+{"n":10,"scenario":"hierarchy","canonicalAdmission":true,"reason":null,"directInputPolicyBytes":2402,"projectionSeamOnly":false}
+{"n":10,"scenario":"multi_network","canonicalAdmission":true,"reason":null,"directInputPolicyBytes":2402,"projectionSeamOnly":false}
+{"n":10,"scenario":"isolated","canonicalAdmission":true,"reason":null,"directInputPolicyBytes":2402,"projectionSeamOnly":false}
+{"n":10,"scenario":"cycle_conflict","canonicalAdmission":true,"reason":null,"directInputPolicyBytes":2402,"projectionSeamOnly":false}
+{"n":10,"scenario":"expiry","canonicalAdmission":true,"reason":null,"directInputPolicyBytes":2402,"projectionSeamOnly":false}
+{"n":10,"scenario":"join_leave","canonicalAdmission":true,"reason":null,"directInputPolicyBytes":2402,"projectionSeamOnly":false}
+{"n":10,"scenario":"relink","canonicalAdmission":true,"reason":null,"directInputPolicyBytes":2402,"projectionSeamOnly":false}
+{"n":10,"scenario":"large_delta","canonicalAdmission":true,"reason":null,"directInputPolicyBytes":2402,"projectionSeamOnly":false}
+{"n":10,"scenario":"small_delta","canonicalAdmission":true,"reason":null,"directInputPolicyBytes":2402,"projectionSeamOnly":false}
+{"n":50,"scenario":"star","canonicalAdmission":true,"reason":null,"directInputPolicyBytes":11802,"projectionSeamOnly":false}
+{"n":50,"scenario":"hierarchy","canonicalAdmission":true,"reason":null,"directInputPolicyBytes":11802,"projectionSeamOnly":false}
+{"n":50,"scenario":"multi_network","canonicalAdmission":true,"reason":null,"directInputPolicyBytes":11802,"projectionSeamOnly":false}
+{"n":50,"scenario":"isolated","canonicalAdmission":true,"reason":null,"directInputPolicyBytes":11802,"projectionSeamOnly":false}
+{"n":50,"scenario":"cycle_conflict","canonicalAdmission":true,"reason":null,"directInputPolicyBytes":11802,"projectionSeamOnly":false}
+{"n":50,"scenario":"expiry","canonicalAdmission":true,"reason":null,"directInputPolicyBytes":11802,"projectionSeamOnly":false}
+{"n":50,"scenario":"join_leave","canonicalAdmission":true,"reason":null,"directInputPolicyBytes":11802,"projectionSeamOnly":false}
+{"n":50,"scenario":"relink","canonicalAdmission":true,"reason":null,"directInputPolicyBytes":11802,"projectionSeamOnly":false}
+{"n":50,"scenario":"large_delta","canonicalAdmission":true,"reason":null,"directInputPolicyBytes":11802,"projectionSeamOnly":false}
+{"n":50,"scenario":"small_delta","canonicalAdmission":true,"reason":null,"directInputPolicyBytes":11802,"projectionSeamOnly":false}
+{"n":100,"scenario":"star","canonicalAdmission":true,"reason":null,"directInputPolicyBytes":23552,"projectionSeamOnly":false}
+{"n":100,"scenario":"hierarchy","canonicalAdmission":true,"reason":null,"directInputPolicyBytes":23552,"projectionSeamOnly":false}
+{"n":100,"scenario":"multi_network","canonicalAdmission":true,"reason":null,"directInputPolicyBytes":23552,"projectionSeamOnly":false}
+{"n":100,"scenario":"isolated","canonicalAdmission":true,"reason":null,"directInputPolicyBytes":23552,"projectionSeamOnly":false}
+{"n":100,"scenario":"cycle_conflict","canonicalAdmission":true,"reason":null,"directInputPolicyBytes":23552,"projectionSeamOnly":false}
+{"n":100,"scenario":"expiry","canonicalAdmission":true,"reason":null,"directInputPolicyBytes":23552,"projectionSeamOnly":false}
+{"n":100,"scenario":"join_leave","canonicalAdmission":true,"reason":null,"directInputPolicyBytes":23552,"projectionSeamOnly":false}
+{"n":100,"scenario":"relink","canonicalAdmission":true,"reason":null,"directInputPolicyBytes":23552,"projectionSeamOnly":false}
+{"n":100,"scenario":"large_delta","canonicalAdmission":true,"reason":null,"directInputPolicyBytes":23552,"projectionSeamOnly":false}
+{"n":100,"scenario":"small_delta","canonicalAdmission":true,"reason":null,"directInputPolicyBytes":23552,"projectionSeamOnly":false}
+{"n":250,"scenario":"star","canonicalAdmission":false,"reason":"Program exceeds Management API policy budget","directInputPolicyBytes":59102,"projectionSeamOnly":true}
+{"n":250,"scenario":"hierarchy","canonicalAdmission":false,"reason":"Program exceeds Management API policy budget","directInputPolicyBytes":59102,"projectionSeamOnly":true}
+{"n":250,"scenario":"multi_network","canonicalAdmission":false,"reason":"Program exceeds Management API policy budget","directInputPolicyBytes":59102,"projectionSeamOnly":true}
+{"n":250,"scenario":"isolated","canonicalAdmission":false,"reason":"Program exceeds Management API policy budget","directInputPolicyBytes":59102,"projectionSeamOnly":true}
+{"n":250,"scenario":"cycle_conflict","canonicalAdmission":false,"reason":"Program exceeds Management API policy budget","directInputPolicyBytes":59102,"projectionSeamOnly":true}
+{"n":250,"scenario":"expiry","canonicalAdmission":false,"reason":"Program exceeds Management API policy budget","directInputPolicyBytes":59102,"projectionSeamOnly":true}
+{"n":250,"scenario":"join_leave","canonicalAdmission":false,"reason":"Program exceeds Management API policy budget","directInputPolicyBytes":59102,"projectionSeamOnly":true}
+{"n":250,"scenario":"relink","canonicalAdmission":false,"reason":"Program exceeds Management API policy budget","directInputPolicyBytes":59102,"projectionSeamOnly":true}
+{"n":250,"scenario":"large_delta","canonicalAdmission":false,"reason":"Program exceeds Management API policy budget","directInputPolicyBytes":59102,"projectionSeamOnly":true}
+{"n":250,"scenario":"small_delta","canonicalAdmission":false,"reason":"Program exceeds Management API policy budget","directInputPolicyBytes":59102,"projectionSeamOnly":true}
+{"n":500,"scenario":"star","canonicalAdmission":false,"reason":"Program exceeds Management API policy budget","directInputPolicyBytes":118352,"projectionSeamOnly":true}
+{"n":500,"scenario":"hierarchy","canonicalAdmission":false,"reason":"Program exceeds Management API policy budget","directInputPolicyBytes":118352,"projectionSeamOnly":true}
+{"n":500,"scenario":"multi_network","canonicalAdmission":false,"reason":"Program exceeds Management API policy budget","directInputPolicyBytes":118352,"projectionSeamOnly":true}
+{"n":500,"scenario":"isolated","canonicalAdmission":false,"reason":"Program exceeds Management API policy budget","directInputPolicyBytes":118352,"projectionSeamOnly":true}
+{"n":500,"scenario":"cycle_conflict","canonicalAdmission":false,"reason":"Program exceeds Management API policy budget","directInputPolicyBytes":118352,"projectionSeamOnly":true}
+{"n":500,"scenario":"expiry","canonicalAdmission":false,"reason":"Program exceeds Management API policy budget","directInputPolicyBytes":118352,"projectionSeamOnly":true}
+{"n":500,"scenario":"join_leave","canonicalAdmission":false,"reason":"Program exceeds Management API policy budget","directInputPolicyBytes":118352,"projectionSeamOnly":true}
+{"n":500,"scenario":"relink","canonicalAdmission":false,"reason":"Program exceeds Management API policy budget","directInputPolicyBytes":118352,"projectionSeamOnly":true}
+{"n":500,"scenario":"large_delta","canonicalAdmission":false,"reason":"Program exceeds Management API policy budget","directInputPolicyBytes":118352,"projectionSeamOnly":true}
+{"n":500,"scenario":"small_delta","canonicalAdmission":false,"reason":"Program exceeds Management API policy budget","directInputPolicyBytes":118352,"projectionSeamOnly":true}
+{"n":1000,"scenario":"star","canonicalAdmission":false,"reason":"Program exceeds Management API policy budget","directInputPolicyBytes":236852,"projectionSeamOnly":true}
+{"n":1000,"scenario":"hierarchy","canonicalAdmission":false,"reason":"Program exceeds Management API policy budget","directInputPolicyBytes":236852,"projectionSeamOnly":true}
+{"n":1000,"scenario":"multi_network","canonicalAdmission":false,"reason":"Program exceeds Management API policy budget","directInputPolicyBytes":236852,"projectionSeamOnly":true}
+{"n":1000,"scenario":"isolated","canonicalAdmission":false,"reason":"Program exceeds Management API policy budget","directInputPolicyBytes":236852,"projectionSeamOnly":true}
+{"n":1000,"scenario":"cycle_conflict","canonicalAdmission":false,"reason":"Program exceeds Management API policy budget","directInputPolicyBytes":236852,"projectionSeamOnly":true}
+{"n":1000,"scenario":"expiry","canonicalAdmission":false,"reason":"Program exceeds Management API policy budget","directInputPolicyBytes":236852,"projectionSeamOnly":true}
+{"n":1000,"scenario":"join_leave","canonicalAdmission":false,"reason":"Program exceeds Management API policy budget","directInputPolicyBytes":236852,"projectionSeamOnly":true}
+{"n":1000,"scenario":"relink","canonicalAdmission":false,"reason":"Program exceeds Management API policy budget","directInputPolicyBytes":236852,"projectionSeamOnly":true}
+{"n":1000,"scenario":"large_delta","canonicalAdmission":false,"reason":"Program exceeds Management API policy budget","directInputPolicyBytes":236852,"projectionSeamOnly":true}
+{"n":1000,"scenario":"small_delta","canonicalAdmission":false,"reason":"Program exceeds Management API policy budget","directInputPolicyBytes":236852,"projectionSeamOnly":true}

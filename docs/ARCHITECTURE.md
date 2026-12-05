@@ -1,6 +1,6 @@
 # HostsGuardian V3 Architecture
 
-The active source remains in the rc2 directory. See [Current State](CURRENT_STATE.md) for current evidence and [ADR-0001](ADR-0001-single-active-repository.md) for the independent development workspace. The Development Orchestrator is retired and inactive; historical runtime rules are retained for later compatibility review.
+The active source remains in the rc2 directory. See [Current State](CURRENT_STATE.md) for evidence and [ADR-0001](ADR-0001-single-active-repository.md) for the independent workspace. [Product Vision](PRODUCT_VISION.md) records future AiSeNa/one-hardware intent, not delivered intelligence or a platform decision. Orchestrator/Auditor is DETACHED / INACTIVE / DEFERRED INDEFINITELY; preserved source/GOV/evidence do not make it an acceptance gate or imply compatibility with that future architecture.
 
 ## Responsibilities
 
@@ -15,7 +15,11 @@ Clients send DNS queries directly to the Engine. WPF uses authenticated HTTPS ma
 
 The [P4/A investigation](P4A-NETWORK-GRAPH-SCALABILITY-REPORT.md) maps passive/kernel and bounded discovery evidence through the LAN session store, router-name/identity projection, Engine topology snapshot and Monitor validation/grid/Cairo view. The current builder performs full array/list projection, not DFS/BFS. Its access-evidence seam is not populated by the current status publisher; configured paths and DNS relationships must not be interpreted as discovered physical links.
 
-Research-only tools under `benchmarks/p4a` compare exact bounded Core paths with separate indexed/delta/traversal/admission prototypes. They are outside the solution and production execution paths. Existing topology/store limits and the policy byte budget remain unchanged; an extended model is not a production capacity claim. The report proposes immutable Engine-owned evidence/presence contracts and consistent truncation for a later decision, not an implemented architecture change.
+P4/A-I source implements `IdentityProjectionIndex`: normalized registry MACs map to immutable owner sets and copied display metadata/groups. Each component's bounded single-entry cache keys policy object identity, instance and revision; readers keep their own immutable index while a later read publishes another. Observation MAC/address multiplicity is rebuilt for each read; no association, hostname TTL, capture generation or binding result is cached. Diagnostics and graph publication pin one policy read. Store readback copies mutable evidence/classification arrays and carries its observation generation. This is display/correlation infrastructure, never an enforcement authority.
+
+Topology candidate resolution preserves registration/observation ordering, then applies node/link/network budgets together. Links require retained endpoints; membership requires a retained network, otherwise the membership is cleared. All candidate losses are counted; an existing parent can receive an access edge at the node ceiling. Optional schema-1 `Completeness` differentiates bounded-input omissions, store evictions, graph omissions, evidence/history and whole-graph unavailability. The 131072-byte publisher cap may remove the graph with an explicit reason, then compact LAN data. See the [contract and compatibility evidence](P4AI-INDEXED-IDENTITY-GRAPH-INTEGRITY-REPORT.md#9-omission-szerződés-és-kompatibilitás).
+
+The extended `benchmarks/p4a` harness remains outside production composition. Limits, policy admission and DNS hot paths are unchanged. Extended fixtures are not a capacity claim. Shared presence, actual switch/AP access collectors, delta processing and a new visual architecture remain future work under the [topology concept](TOPOLOGY_VISUALIZATION_CONCEPT.md).
 
 ## Domain Block List and policy
 

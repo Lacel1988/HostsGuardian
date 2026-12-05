@@ -4,6 +4,28 @@
 
 The user prefers Sol as the default developer model, with Medium or High reasoning according to complexity. Extra High or Astra is reserved for justified escalation, repeated blocking or independent critical review. Use the lowest resource level sufficient for the required quality; claim no token-saving ratio without measurement. This records a working preference, not a new governance mechanism or an assertion that the current session's model was changed. Engine security, relevant checks and explicit task scope remain unchanged. Long-term context starts at [Product Vision](PRODUCT_VISION.md) and [Roadmap](ROADMAP.md).
 
+## P4/A-I — 2026-12-05, source acceptance
+
+See the [implementation report](P4AI-INDEXED-IDENTITY-GRAPH-INTEGRITY-REPORT.md) for precise source/release identities, contract scopes, caveats and preserved baseline reproductions.
+
+| Check | Result |
+| --- | --- |
+| Windows Release solution build | 0 errors; 7 inherited warnings |
+| Windows full regression, including new groups | 390 groups PASS |
+| Final indexed projection checks | 11 groups PASS on Windows and native Linux |
+| Native Linux fingerprint/discovery and binding suites | 62 / 64 groups PASS |
+| Monitor Python on Windows | 99 tests OK; 27 GTK/POSIX-dependent skips |
+| Native Linux Monitor Python/GTK/Cairo | 99 tests OK; no skips; actual network-name-only redraw |
+| WPF binding/fingerprint projection | 21 / 35 checks PASS |
+| Existing research model oracle suite | 6 tests PASS |
+| New method-level benchmark integrity | 147600 raw samples, 738 timing cases; hashes/P50/P95/P99 verified |
+| Preserved P4/A evidence | 207400 raw samples, 1037 timing cases; byte-identical result directory |
+| Native Monitor package and extracted direct-launch smoke | PASS; no install or service action |
+
+The final defensive array-copy/saturating-compaction refinements were rechecked with the relevant 11-group suite after the full run. Counts overlap; native Linux is functional evidence, not a second-platform performance run. Windows GTK skips were resolved by native tests rather than relaxing assertions. The Linux stage contains only reviewed source and isolated synthetic fixtures; production services/configuration and limits were not touched. Native full Windows-specific source/history checks were not claimed. Raw logs and test images remain private. Public synthetic timing data and measured source blobs are retained in the [new manifest](../benchmarks/p4a/results/20261205-implementation/manifest.json).
+
+The commands remain the ordinary solution build, regression `--indexed-projection-tests`, `--fingerprint-tests`, `--binding-automation-tests`, WPF `--verify-binding-identity` / `--verify-fingerprinting`, and `python -m unittest discover -s linux-monitor -v`. The benchmark [README](../benchmarks/p4a/README.md) separates historical P4/A expectations from corrected implementation mode. No live DNS throughput, historical-incident cause, long-term concurrency, new GUI or AiSeNa acceptance follows from these checks.
+
 ## P2 — 2026-11-28, newly executed isolated checks
 
 See the [P2 report](P2-DEVICE-CLASSIFICATION-REPORT.md) for findings, exact boundaries, intermediate failures and changed components.

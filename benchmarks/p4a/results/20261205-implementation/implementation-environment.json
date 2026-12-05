@@ -1,0 +1,1 @@
+{"seed":20261201,"samples":200,"warmup":5,"runtime":".NET 8.0.17","os":"Microsoft Windows 10.0.26300","architecture":"X64","processors":16,"stopwatchFrequency":10000000,"gcServer":false,"inputClock":"2026-12-01T00:00:00+00:00","scope":"in-memory exact Core methods; no network I/O"}

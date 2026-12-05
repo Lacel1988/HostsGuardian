@@ -1,0 +1,93 @@
+{
+  "baselineCommit": "07060a1d72f8b9a9eac3ec4f93bd553666795f11",
+  "seed": 20261201,
+  "samplesPerTimingCase": 200,
+  "warmup": 5,
+  "rawSampleCounts": {
+    "implementation-samples.jsonl": 99600,
+    "graph-samples.jsonl": 48000
+  },
+  "hardware": {
+    "cpu": "AMD Ryzen 7 8845HS",
+    "physicalCores": 8,
+    "logicalProcessors": 16
+  },
+  "scope": "Windows workstation, synthetic method calls; native Linux functional tests documented separately",
+  "limitations": [
+    "One workstation/process per suite; no affinity/frequency lock; background desktop activity not suppressed",
+    "Final C# and Monitor suites run sequentially after functional tests; preserved legacy and current methods share their respective process",
+    "200 samples per case yield descriptive P99, about two tail observations; not a latency SLO",
+    "C# wall/allocation exclude JSONL recording; CPU blocks include it; allocation covers all process threads",
+    "Concurrent stage is one eight-reader batch plus invalidation, not individual request latency or live Engine contention",
+    "Heap/RSS are process context; Python traced net/peak is one separately instrumented call, not cumulative allocation",
+    "250/500/1000 policies exceed unchanged 49152-byte admission budget; direct stress seams only",
+    "Publisher serialization uses a synthetic LocalMonitorSnapshot, without OS discovery or service startup",
+    "GTK/Cairo redraw is functionally accepted on native Linux, not timed; no production capacity claim",
+    "Python hash seed not pinned; generated fixtures and numeric seed deterministic"
+  ],
+  "sourceBlobs": {
+    "rc2/source/HostsGuardian.Core/Services/TopologyProjection.cs": "117d706e91fe0fba81afd38b771483d7e7cd6662",
+    "rc2/source/HostsGuardian.Core/Services/PolicyCanonicalization.cs": "75dfbd11807b01200e99b10a0ec0ff2148318762",
+    "rc2/source/HostsGuardian.Core/Services/PolicyEvidenceBudget.cs": "f958509857c9d7c537770dacecfd42ad77e1b954",
+    "rc2/source/HostsGuardian.Core/Services/LanObservationStore.cs": "1178cfbf93156a231566470849b3536f5dcbaac5",
+    "rc2/source/HostsGuardian.Core/Services/DeviceIdentityProjection.cs": "8211d9eeaf8b060098e307c325c520a4ea3845c9",
+    "rc2/source/HostsGuardian.Core/Services/RegisteredMacCorrelation.cs": "38821c347abc521cc49b1bbbd35c21448d324b8a",
+    "rc2/source/HostsGuardian.Core/Services/PassiveIdentityEvidence.cs": "68629f9766103fb491de96d7f8219d873c594b00",
+    "rc2/source/HostsGuardian.DnsEngine/NetworkInfrastructureDiscovery.cs": "b3cd2dc4a18a9e54bd2f521c9d57956fa214bed5",
+    "rc2/source/HostsGuardian.DnsEngine/DeviceDnsDiagnosticsStore.cs": "ec25dc5c046e111e9b577c11112a106afbb56da7",
+    "rc2/source/HostsGuardian.DnsEngine/LocalMonitorStatusPublisher.cs": "b53cd1effd4e3ed2b0d767049f4f016cf016af7e",
+    "rc2/source/HostsGuardian.DnsEngine/DnsProxyServer.cs": "873e3eeaed2bc79e18510bb7c173068975d85e4b",
+    "rc2/source/HostsGuardian.DnsEngine/TcpDnsServer.cs": "b7a8847260aa702aa2888296f9f307cdc66716d1",
+    "rc2/source/HostsGuardian.DnsEngine/UpstreamDnsForwarder.cs": "3c8dc37bc50f32ce823d8d048fccf02ce690417b",
+    "linux-monitor/topology.py": "d838abbbf73e72be03972516f201214ce2751ae1",
+    "linux-monitor/topology_ui.py": "5e8f1312af41f692f9a08ac46496bb0e82a85382",
+    "rc2/source/HostsGuardian.Core/Services/IdentityProjectionIndex.cs": "5803ea4803c455216f3c639839f2917e715cfeda",
+    "rc2/source/HostsGuardian.Core/Services/ObservationProjectionIndex.cs": "3b6ea900c5947ccf3ec9713691f146bd4691933c",
+    "rc2/source/HostsGuardian.Core/Models/ProjectionCompleteness.cs": "2c3701ab0e83df13f8fbfd35f1bd9b49da97fdc5",
+    "rc2/source/HostsGuardian.RegressionTests/Fixtures/LegacyDeviceIdentityProjection.cs": "36239a1aeccda09a34fbc28aa68c01414380be21",
+    "rc2/source/HostsGuardian.RegressionTests/Fixtures/LegacyTopologyProjection.cs": "c690a1ba83dc5acffd561788c98b6c55b47a9109",
+    "benchmarks/p4a/ProductionProbe/Program.cs": "fbeebc4b38ca21f6397e5c8c3dbbc352f903796c",
+    "benchmarks/p4a/ProductionProbe/ProductionProbe.csproj": "1ad973ad8cbbbc0206da4a85fb0cced449254e2b",
+    "benchmarks/p4a/graph_bench.py": "9b62f42250bcfaa333012733ad84596ef2f12c7d"
+  },
+  "mode": "implementation",
+  "comparisonCommit": "692a845f4dce83b169dd8bbf75c209824a33e619",
+  "files": {
+    "capacity-boundaries.json": {
+      "bytes": 119,
+      "sha256": "9cfd603b28235d1f736b34bdfa73aa9de5a5b04ff455b0e44a18716db85d4b19"
+    },
+    "graph-samples.jsonl.gz": {
+      "bytes": 298883,
+      "sha256": "7d53a7eb4d648923aabd6bf88fa0cf9df0b9d3a041c7fc9a641d82345de4801f"
+    },
+    "graph-summary.jsonl": {
+      "bytes": 56844,
+      "sha256": "a60eb2f89e368593d8b482181e3ba241c634d56d2205f3b4098d89682adf3c1f"
+    },
+    "implementation-environment.json": {
+      "bytes": 282,
+      "sha256": "33aab222dc7982c76ce304e64e1885040e4377a887b73f920b5c356c4b8b9525"
+    },
+    "implementation-samples.jsonl.gz": {
+      "bytes": 587363,
+      "sha256": "d331b3f2cf3a6c7607e98b73664fd0017cfb5dc8e0753698a820de941aa44558"
+    },
+    "implementation-summary.jsonl": {
+      "bytes": 206546,
+      "sha256": "ad5d0c484d75028b894e63ed12687ee9a601e3840cc1fff9ba185fdf5622425c"
+    },
+    "monitor-compatibility.json": {
+      "bytes": 6661,
+      "sha256": "cf25ab45e30b12f4dcd861e91a5af0e918b6b341ffe9dbf8fad364da811d163d"
+    },
+    "policy-budget.jsonl": {
+      "bytes": 9132,
+      "sha256": "dfc50782aa209fe704e4a09295bf612e1299ec1ef5696d066bbe781454ad1a9b"
+    },
+    "python-environment.json": {
+      "bytes": 405,
+      "sha256": "f04ff6520528f129657a48597b7b2be53f3b0341902dd7fe7a00646d0d2241b9"
+    }
+  }
+}

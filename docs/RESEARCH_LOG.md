@@ -2,6 +2,12 @@
 
 The weekly review seeks measurable research that could improve planned network discovery, DNS evidence and topology processing. This document is a record, not a governance mechanism.
 
+## December 5, 2026 — P4/A-I measured source implementation
+
+The accepted [P4/A investigation](P4A-NETWORK-GRAPH-SCALABILITY-REPORT.md), 207400 samples and decisions remain preserved. The [implementation report](P4AI-INDEXED-IDENTITY-GRAPH-INTEGRITY-REPORT.md) records immutable revision-scoped identity indexing, per-read ownership, graph referential integrity, omission compatibility and actual native GTK redraw acceptance. The same harness now compares preserved baseline methods with current methods in the same process, separating cold/warm/invalidation/full projection/serialization and an eight-reader batch. Larger stress fixtures remain outside policy admission; no production capacity claim follows.
+
+Long-term intent is preserved in [Product Vision](PRODUCT_VISION.md), [interaction concept](AISENA_VISUAL_INTERACTION_CONCEPT.md) and [topology concept](TOPOLOGY_VISUALIZATION_CONCEPT.md). No framework, migration, intelligence or voice technology is selected. Delta and DNS admission remain optional measured investigations; the historical 86 rejected requests remain OPEN. Orchestrator/Auditor is DETACHED / INACTIVE / DEFERRED INDEFINITELY; P8/P9 are preserved optional history, with Engine security mandatory.
+
 ## November 20–27, 2026 — supplied weekly summary
 
 According to the user-supplied weekly report, the sources reviewed contained no substantive new research supported by measurements that justified a roadmap change. Indexing delay limits the completeness and recency of this result. Absence of findings does not establish that the current implementation is optimal.
