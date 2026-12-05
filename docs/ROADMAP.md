@@ -1,12 +1,12 @@
 # Roadmap — Planned Work
 
-## Current planning gate — 2026-12-01
+## Current planning gate — 2026-12-05
 
-P3/C is PASS and closed for the accepted scope after the separately authorized final maintenance: exact helper-only deployment, live passive capture/binding acceptance, automatic category persistence across one Engine restart and targeted restoration with identical original policy content. Prior scoped live results and source validation remain preserved. See [final maintenance and closure](P3C-FINAL-MAINTENANCE-CLOSURE.md) for the retained capability limits and technical debt. This closure does not authorize P4/A. Orchestrator/Auditor remains inactive.
+P3/C is PASS and closed for the accepted scope after its authorized final maintenance; prior scoped evidence and capability limits are preserved in [closure](P3C-FINAL-MAINTENANCE-CLOSURE.md). The separately authorized P4/A investigation and isolated benchmark are complete; [the report](P4A-NETWORK-GRAPH-SCALABILITY-REPORT.md) separates measured results, model assumptions and unverified production behavior. Product changes and P4/B/P5 implementation require a new scope decision. Orchestrator/Auditor remains outside normal development and was not activated.
 
 ### P4/A — Investigation, algorithms, scaling and DNS admission
 
-First inspect actual network-graph construction and algorithms; do not assume DFS/BFS is already used. Measure scalability and current observation/node/link/network omissions before changing limits. Define synthetic scenarios and CPU/memory/network/query metrics. Investigate DNS admission/backpressure and the historical 86 rejections (OPEN). Beginning P4/A requires a separate scope authorization and an explicit P3/C closure/risk-disposition decision; no production stress or limit increase is implied.
+Investigation completed: no DFS/BFS in the current builder/layout; exact bounded Core and separate extended models measured at 10–1000 devices. Carry forward a semantics-preserving registry index, explicit truncation/eviction and referential closure, network-aware invalidation, and a possible delta/full-rebuild hybrid. The policy byte budget makes the larger registration fixtures direct stress inputs, not accepted production policy. DNS admission/backpressure needs a separate actual Engine/loopback experiment; the historical 86 rejections remain OPEN. No product implementation, production stress or limit increase is implied.
 
 ### P4/B — Original visualization and visual acceptance
 

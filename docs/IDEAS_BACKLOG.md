@@ -1,14 +1,14 @@
 # Development ideas backlog
 
-## Current status — 2026-12-01
+## Current status — 2026-12-05
 
-P3/C residual source validation and validator-only candidate preparation are complete; the candidate is not deployed and production automatic-reset maintenance acceptance remains pending. Earlier scoped live passes are retained. Full P3/C is REVISE. Items below are planning records, not authorization or implementation; P4 and Orchestrator/Auditor activation have not begun. See [final residual validation](P3C-FINAL-RESIDUAL-VALIDATION.md).
+P3/C is PASS and closed for the accepted scope: exact helper deployment, automatic-category restart persistence and targeted restoration passed. Earlier scoped evidence and capability limits remain preserved in [final maintenance and closure](P3C-FINAL-MAINTENANCE-CLOSURE.md). The separately authorized P4/A source investigation and isolated benchmark are complete; see [P4/A report](P4A-NETWORK-GRAPH-SCALABILITY-REPORT.md). Product changes, P4/B/P5 implementation and Orchestrator/Auditor activation have not begun. Backlog entries are planning records, not authorization.
 
 This is a planning list, not an approval process. P3/B records these ideas; it does not implement P4–P9.
 
 ## P4/A — Network graph and algorithms
 
-Include DNS admission/backpressure performance investigation. The historical 86 rejected requests remain OPEN; short clean measurements do not identify their cause. Set a separate synthetic scope before implementation or changing any production limit.
+The authorized investigation measured exact bounded Core paths and a separate extended synthetic model. Carry forward normalized-MAC revision indexes, consistent node/link/network truncation, explicit omission counters, network-aware render invalidation and a possible delta/full-rebuild combination. The historical 86 rejected requests remain OPEN. DNS admission models and coroutine tests do not substitute for actual Engine/loopback backpressure acceptance. Product implementation, production operations and limit changes require separate authorization.
 
 Inspect actual graph construction and algorithms before selecting DFS/BFS; do not assume DFS exists. Compare incremental processing, data-query and cache optimization. Benchmark discovery duration, accuracy, CPU, memory and network cost. Review actual 64-observation, 128-node, 256-link and 64-network limits. Use synthetic 10, 50, 100, 250, 500 and 1000-device scenarios; measure omissions rather than silently increasing limits.
 
@@ -22,7 +22,7 @@ Develop an original hierarchical visual concept inspired by UniFi. Approve a vis
 
 Planned access-mode strokes: Wi-Fi dashed, Ethernet solid, unknown dotted. Evidence quality must have a separate marker rather than reusing the access-style meaning. The common Engine-owned result must be shared by WPF Devices/Details and Monitor Topology/Device DNS.
 
-Consider one Engine-owned Presence model: Online, Idle, Offline and Unknown, with Last Seen, Last Online and connection/disconnection history. Distinguish Wi-Fi, Ethernet and unknown access. Separate LAN presence from DNS activity. Keep offline registered devices visible. Use one shared determination for WPF Devices/Details and Monitor Topology/Device DNS. Missing observations do not prove offline state. Do not introduce numeric confidence scoring solely for this feature.
+Consider one Engine-owned Presence model: Online, Offline and Unknown, with Idle as a separate activity dimension, Last Seen, Last Online and connection/disconnection history. Distinguish Wi-Fi, Ethernet and unknown access. Separate LAN presence from DNS activity. Keep offline registered devices visible. Use one shared determination for WPF Devices/Details and Monitor Topology/Device DNS. Missing observations do not prove offline state. Do not introduce numeric confidence scoring solely for this feature.
 
 ## P5 — Infrastructure evidence
 

@@ -1,12 +1,12 @@
 # Current State — V3 development baseline
 
-## Current checkpoint — 2026-12-01, P3/C final maintenance closure
+## Current checkpoint — 2026-12-05, P4/A investigation closure
 
 The active branch is dev/v3. The previously accepted scoped Monitor, validator restart, scheduled-policy/control/cleanup and direct RBAC results remain recorded in [scoped acceptance](P3C-LIVE-ACCEPTANCE.md). The retained production Engine/WPF release is HG-2.3.1-p3b-rc.2cbadb411c16; the separate Monitor correction is 0.4.2+p3c.781aa6f6eb3b. Neither release changed in the final maintenance.
 
 The exact approved validator-only recovery candidate is now installed. IPC/passive capture and fresh IPv4 DeviceId binding passed before and after the single authorized Engine restart. Automatic category mode persisted across that restart; the original manual type was restored through fresh CAS. Full original policy content matched independent on-disk readback, with monotonic revisions and preserved saved names. No new runtime mechanism or product build was needed. See [final maintenance and closure](P3C-FINAL-MAINTENANCE-CLOSURE.md) and the preserved [residual source validation](P3C-FINAL-RESIDUAL-VALIDATION.md).
 
-P3/C is PASS and closed for the accepted scope, with explicit retained capability limits. Topology history marking, shared presence, historical DNS rejections, long-term resilience and infrastructure/identity/coverage capabilities remain open in [Roadmap](ROADMAP.md) and [Backlog](IDEAS_BACKLOG.md); they are not claimed as completed. P4/A requires separate authorization. P4 implementation has not started. Orchestrator/Auditor stays DETACHED / INACTIVE; GOV is unchanged.
+P3/C is PASS and closed for the accepted scope, with explicit retained capability limits. The separately authorized P4/A source investigation and isolated synthetic benchmark are complete; see [P4/A report](P4A-NETWORK-GRAPH-SCALABILITY-REPORT.md). Exact Core methods were measured without changing limits, with extended research models kept separate; large fixture policies outside the existing byte budget are explicitly labelled. Truncation/reference defects and identity/indexing costs are documented, not repaired. Historical DNS rejections, topology history marking, shared presence and infrastructure/identity/coverage remain open in [Roadmap](ROADMAP.md) and [Backlog](IDEAS_BACKLOG.md). Product architecture changes and P4/B/P5 implementation require separate authorization and have not started. No P4/A production operation occurred. Orchestrator/Auditor was not activated; GOV is unchanged.
 
 ## Historical checkpoint sections
 
@@ -92,6 +92,6 @@ P1/C does not authorize P1/D or P2. Continue those only after a separate decisio
 
 See [P3/B corrections and release candidate report](P3B-CORRECTIONS-REPORT.md). Shared Engine router-name projection and bounded capacity diagnostics passed isolated Windows/native Linux checks. New release packaging and verified WPF launcher are prepared; no production switching occurred. Earlier P3-not-started statements describe their original checkpoint.
 
-## P3/C targeted Monitor correction
+## Historical P3/C checkpoint before final maintenance
 
-See [Monitor name correction](P3C-MONITOR-NAME-CORRECTION.md) and [scoped live acceptance](P3C-LIVE-ACCEPTANCE.md). The separately authorized Monitor package is installed; targeted validator restoration, direct RBAC checks and device-only scheduled-policy acceptance passed with cleanup. Engine/WPF artifacts remain unchanged. Full P3/C is REVISE: topology history labels, unverified persistence/reset cases and wider operational/coverage limits remain distinct.
+See [Monitor name correction](P3C-MONITOR-NAME-CORRECTION.md) and [scoped live acceptance](P3C-LIVE-ACCEPTANCE.md). That checkpoint retained full-phase REVISE while persistence/reset acceptance was pending. The final maintenance subsequently passed and superseded that status; the current summary above and [closure](P3C-FINAL-MAINTENANCE-CLOSURE.md) are authoritative for the accepted P3/C scope.

@@ -1,0 +1,108 @@
+{
+  "baselineCommit": "d1661fd71d49f4daaf5c56bb81120b54b22d9b1b",
+  "seed": 20261201,
+  "samplesPerTimingCase": 200,
+  "warmup": 5,
+  "rawSampleCounts": {
+    "production-samples.jsonl": 72000,
+    "index-samples.jsonl": 24000,
+    "graph-samples.jsonl": 107800,
+    "dns-samples.jsonl": 3600
+  },
+  "hardware": {
+    "cpu": "AMD Ryzen 7 8845HS",
+    "physicalCores": 8,
+    "logicalProcessors": 16
+  },
+  "scope": "Windows workstation, all synthetic; no production contact, sockets or discovery",
+  "limitations": [
+    "One workstation and process per suite; no affinity or frequency lock; background desktop activity not suppressed",
+    "Some final Monitor helper timing overlapped the initial DNS model run; final DNS results rerun after semantic fixture correction",
+    "Python hash seed not pinned in recorded run; generated data and numeric seed are deterministic",
+    "200 observations per timing case give descriptive P99, only about two tail observations; not a stable latency SLO",
+    "C# cpuBlockMs includes JSONL recording; wall and allocatedBytes exclude recording",
+    "Python tracemalloc measures a separate call net/peak, not cumulative allocation or total RSS",
+    "Exact Core methods receive synthetic data; extended Python model is not a production-capacity claim",
+    "Fixture policies at 250/500/1000 registrations fail the unchanged 49152-byte canonical policy budget; direct Core stress seams only",
+    "GTK/Cairo widget paint and production concurrency/lock contention were not benchmarked"
+  ],
+  "sourceBlobs": {
+    "rc2/source/HostsGuardian.Core/Services/TopologyProjection.cs": "f3702211119f1b528b47fadb9aaf23436e641824",
+    "rc2/source/HostsGuardian.Core/Services/PolicyCanonicalization.cs": "75dfbd11807b01200e99b10a0ec0ff2148318762",
+    "rc2/source/HostsGuardian.Core/Services/PolicyEvidenceBudget.cs": "f958509857c9d7c537770dacecfd42ad77e1b954",
+    "rc2/source/HostsGuardian.Core/Services/LanObservationStore.cs": "45b3a657362833c120a3a9fa44f0edf9958f6689",
+    "rc2/source/HostsGuardian.Core/Services/DeviceIdentityProjection.cs": "4cc9b1a2d1bd1507b7c630003896a1549dcf77cb",
+    "rc2/source/HostsGuardian.Core/Services/RegisteredMacCorrelation.cs": "38821c347abc521cc49b1bbbd35c21448d324b8a",
+    "rc2/source/HostsGuardian.Core/Services/PassiveIdentityEvidence.cs": "68629f9766103fb491de96d7f8219d873c594b00",
+    "rc2/source/HostsGuardian.DnsEngine/NetworkInfrastructureDiscovery.cs": "25602dfe8e9228916f503794594019520c9f09a2",
+    "rc2/source/HostsGuardian.DnsEngine/DeviceDnsDiagnosticsStore.cs": "216f02d226d24d4d2c0097aea3a845768eaa9020",
+    "rc2/source/HostsGuardian.DnsEngine/LocalMonitorStatusPublisher.cs": "29b87c15f43fdbe3ab6516e45bffc34e19d81197",
+    "rc2/source/HostsGuardian.DnsEngine/DnsProxyServer.cs": "873e3eeaed2bc79e18510bb7c173068975d85e4b",
+    "rc2/source/HostsGuardian.DnsEngine/TcpDnsServer.cs": "b7a8847260aa702aa2888296f9f307cdc66716d1",
+    "rc2/source/HostsGuardian.DnsEngine/UpstreamDnsForwarder.cs": "3c8dc37bc50f32ce823d8d048fccf02ce690417b",
+    "linux-monitor/topology.py": "86e0c333a643682352dab792d70043173849631e",
+    "linux-monitor/topology_ui.py": "f771be46099785df88e4ede63bcfc823877ff7aa"
+  },
+  "files": {
+    "capacity-boundaries.json": {
+      "bytes": 120,
+      "sha256": "ceffd6f427f3cb6811de5af77847b06746cf6dfc270c4895e21e33925345d747"
+    },
+    "dns-async-trials.json": {
+      "bytes": 69669,
+      "sha256": "633bdac8c7b1ce73b998b7ea4957b4222b8cc740025f9266f884c5401b83cb84"
+    },
+    "dns-samples.jsonl.gz": {
+      "bytes": 21393,
+      "sha256": "304a1fc361a5093e6966c924972e8cb9db1ec65c47a0289928b11ec16b20f098"
+    },
+    "dns-summary.jsonl": {
+      "bytes": 11138,
+      "sha256": "4124fa3446b16b9b9760f5bdd17dfa5f9bf6ec001d5cf776727e91f92ae43e4b"
+    },
+    "graph-samples.jsonl.gz": {
+      "bytes": 557392,
+      "sha256": "a4ec2d3529684519900ff3f1a696442b78c00acc5e38d302d92fc99f6e699bb0"
+    },
+    "graph-summary.jsonl": {
+      "bytes": 143411,
+      "sha256": "9e495668dcb7cd585601416ff2bb86de2689805b3d6f0dd4115bda31f9271035"
+    },
+    "index-compatibility.json": {
+      "bytes": 93,
+      "sha256": "42f7d347274fb2db53ab6c53c017d18265110139970dd66f90d027c453297a6d"
+    },
+    "index-samples.jsonl.gz": {
+      "bytes": 124341,
+      "sha256": "8fba3cb897446b473d547bc33f54d809b4ea889e64cff086bd3932c515e1d6dd"
+    },
+    "index-summary.jsonl": {
+      "bytes": 35320,
+      "sha256": "5e2c53f7b6aa956e0bf0980a8151d5de1d3e5ae918634ef853893fbbf38cbb16"
+    },
+    "monitor-compatibility.json": {
+      "bytes": 6674,
+      "sha256": "8027f37c9f303c27237cdf24172e3b8b965f935e0142c72e17c315afbfb8d87f"
+    },
+    "policy-budget.jsonl": {
+      "bytes": 9132,
+      "sha256": "dfc50782aa209fe704e4a09295bf612e1299ec1ef5696d066bbe781454ad1a9b"
+    },
+    "production-environment.json": {
+      "bytes": 282,
+      "sha256": "33aab222dc7982c76ce304e64e1885040e4377a887b73f920b5c356c4b8b9525"
+    },
+    "production-samples.jsonl.gz": {
+      "bytes": 422478,
+      "sha256": "b6211da17da97b896f28329a8adc5d73fba1adfa02f8c156bb7e9f0a35bc5b3e"
+    },
+    "production-summary.jsonl": {
+      "bytes": 132015,
+      "sha256": "0eade9f41cde80c90c770649e2294463d5561ae771fb26b288f1ff2b8cb8ea8a"
+    },
+    "python-environment.json": {
+      "bytes": 405,
+      "sha256": "f04ff6520528f129657a48597b7b2be53f3b0341902dd7fe7a00646d0d2241b9"
+    }
+  }
+}

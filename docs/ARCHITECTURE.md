@@ -11,6 +11,12 @@ The active source remains in the rc2 directory. See [Current State](CURRENT_STAT
 
 Clients send DNS queries directly to the Engine. WPF uses authenticated HTTPS management; DNS does not travel through the WPF process. Systemd controls the independent Linux service lifecycle. Shared Core contracts describe policy, identity and diagnostic state.
 
+## Observed topology pipeline and P4/A research
+
+The [P4/A investigation](P4A-NETWORK-GRAPH-SCALABILITY-REPORT.md) maps passive/kernel and bounded discovery evidence through the LAN session store, router-name/identity projection, Engine topology snapshot and Monitor validation/grid/Cairo view. The current builder performs full array/list projection, not DFS/BFS. Its access-evidence seam is not populated by the current status publisher; configured paths and DNS relationships must not be interpreted as discovered physical links.
+
+Research-only tools under `benchmarks/p4a` compare exact bounded Core paths with separate indexed/delta/traversal/admission prototypes. They are outside the solution and production execution paths. Existing topology/store limits and the policy byte budget remain unchanged; an extended model is not a production capacity claim. The report proposes immutable Engine-owned evidence/presence contracts and consistent truncation for a later decision, not an implemented architecture change.
+
 ## Domain Block List and policy
 
 `DomainBlockList.Change` separates persisted list membership from the existing enforcement rules. Disabling a global entry removes its block while retaining its saved row; deletion is a distinct action. Device changes retain the existing Allow/Block priority rules. Inherited global blocking must remain visible in a device view. A switch's configured state, an Engine decision and a measured DNS response are separate evidence layers.

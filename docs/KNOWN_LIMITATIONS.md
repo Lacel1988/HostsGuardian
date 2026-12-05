@@ -1,12 +1,12 @@
 # Known Limitations
 
-## Current boundary — 2026-12-01
+## Current boundary — 2026-12-05
 
-The prior scoped live Monitor, schedule/control/cleanup and 25 direct RBAC checks are accepted; these do not prove successful Operator writes or universal DNS coverage. The canonical retry/backoff mechanism passed isolated validation with the retained Engine assemblies, but its helper-only repair candidate is not deployed. The installed older helper can still require intervention after capture/interface failure. Source validation is separate from durable production acceptance.
+P3/C is PASS and closed within the accepted scope. The prior scoped live Monitor, schedule/control/cleanup and 25 direct RBAC checks are accepted; these do not prove successful Operator writes or universal DNS coverage. The exact validator-only recovery helper was installed and live IPC/capture/fresh IPv4 binding acceptance passed in the authorized final maintenance. Long-term production fault/capacity behavior remains unproven. See [final maintenance and closure](P3C-FINAL-MAINTENANCE-CLOSURE.md).
 
-Existing saved manual metadata survived a newly observed boot, complementing earlier isolated and approved production evidence. Production automatic category reset, restart while automatic mode is saved and targeted restoration of the original manual type remain unverified and require a concrete maintenance authorization. No automatic registration is permitted from a hostname alone.
+Automatic category reset, one authorized production Engine restart while automatic mode was saved, and targeted restoration of the original manual type passed with full original policy-content equality and monotonic revisions. Saved names remained authoritative. This does not resolve every historical device incident. No automatic registration is permitted from a hostname alone.
 
-Explicit historical-hostname topology presentation is a P4/B item; common presence is P4-P5; multi-vendor infrastructure, evidence-based SmartBox classification, IPv6 device identity and alternate DNS paths are P5 items. The historical 86 rejected requests remain OPEN and are tracked with admission/backpressure work in P4/A. Long-term helper and high-rate CPU/capacity behavior are not established by short idle/retry fixtures. See [final residual validation](P3C-FINAL-RESIDUAL-VALIDATION.md).
+Explicit historical-hostname topology presentation is a P4/B item; common presence is P4-P5; multi-vendor infrastructure, evidence-based SmartBox classification, IPv6 device identity and alternate DNS paths are P5 items. The historical 86 rejected requests remain OPEN. [P4/A investigation](P4A-NETWORK-GRAPH-SCALABILITY-REPORT.md) found synthetic truncation/reference and omission gaps, repeated identity projection cost and network-metadata render invalidation debt; no product fix was applied. A 1000-registration direct Core stress input is outside the fixture's accepted policy byte budget, not evidence of production capacity. Actual Engine backpressure alternatives, native GTK paint and long-term concurrency remain UNVERIFIED. Preserved isolated recovery evidence is in [residual validation](P3C-FINAL-RESIDUAL-VALIDATION.md).
 
 ## Historical limitation checkpoints
 
@@ -42,6 +42,6 @@ The active V3 checkpoint derives from RC.2; its preserved release references and
 
 An older personal test-display label remains in public Git ancestry. The P1/B checkpoint received a scoped publication review; history is preserved. [Provenance](RELEASE_PROVENANCE.md) records this residual exposure and the intentional deltas.
 
-## P3/C targeted Monitor correction
+## Historical P3/C checkpoint before final maintenance
 
-See [Monitor name correction](P3C-MONITOR-NAME-CORRECTION.md) and [scoped live acceptance](P3C-LIVE-ACCEPTANCE.md). The separately authorized Monitor package is installed; targeted validator restoration, direct RBAC checks and device-only scheduled-policy acceptance passed with cleanup. Engine/WPF artifacts remain unchanged. Full P3/C is REVISE: topology history labels, unverified persistence/reset cases and wider operational/coverage limits remain distinct.
+See [Monitor name correction](P3C-MONITOR-NAME-CORRECTION.md) and [scoped live acceptance](P3C-LIVE-ACCEPTANCE.md). That checkpoint retained full-phase REVISE while persistence/reset acceptance was pending. It is superseded by the current PASS closure above; the original evidence and remaining topology/coverage limits are preserved.

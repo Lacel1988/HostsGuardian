@@ -1,0 +1,311 @@
+{
+  "fixtures": [
+    {
+      "fixture": "topology-cycle_conflict-10.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-cycle_conflict-100.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-cycle_conflict-1000.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-cycle_conflict-250.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-cycle_conflict-50.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-cycle_conflict-500.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-expiry-10.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-expiry-100.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-expiry-1000.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-expiry-250.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-expiry-50.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-expiry-500.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-hierarchy-10.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-hierarchy-100.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-hierarchy-1000.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-hierarchy-250.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-hierarchy-50.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-hierarchy-500.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-isolated-10.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-isolated-100.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-isolated-1000.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-isolated-250.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-isolated-50.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-isolated-500.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-join_leave-10.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-join_leave-100.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-join_leave-1000.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-join_leave-250.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-join_leave-50.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-join_leave-500.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-large_delta-10.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-large_delta-100.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-large_delta-1000.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-large_delta-250.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-large_delta-50.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-large_delta-500.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-multi_network-10.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-multi_network-100.json",
+      "status": "REJECTED",
+      "reason": "Unknown network membership"
+    },
+    {
+      "fixture": "topology-multi_network-1000.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-multi_network-250.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-multi_network-50.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-multi_network-500.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-relink-10.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-relink-100.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-relink-1000.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-relink-250.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-relink-50.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-relink-500.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-small_delta-10.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-small_delta-100.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-small_delta-1000.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-small_delta-250.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-small_delta-50.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-small_delta-500.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-star-10.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-star-100.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-star-1000.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-star-250.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-star-50.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "topology-star-500.json",
+      "status": "PASS",
+      "reason": null
+    },
+    {
+      "fixture": "boundary-network.json",
+      "status": "EXPECTED_BASELINE_DEFECT",
+      "reason": "Unknown network membership"
+    }
+  ],
+  "networkNameOnlyChangeIgnoredByRenderSignature": true,
+  "gtkCairoPaint": "UNVERIFIED; no native GTK runtime used"
+}
