@@ -35,3 +35,9 @@ Az Orchestrator nem előfeltétele a normál fejlesztésnek, buildnek/tesztelés
 ## Tartós kontextus és nyitott döntések
 
 [AiSeNa vizuális/interakciós koncepció](AISENA_VISUAL_INTERACTION_CONCEPT.md), [topológiai koncepció](TOPOLOGY_VISUALIZATION_CONCEPT.md), [roadmap](ROADMAP.md), [architektúra](ARCHITECTURE.md), [állapot](CURRENT_STATE.md), [backlog](IDEAS_BACKLOG.md), [kutatási napló](RESEARCH_LOG.md), [korlátok](KNOWN_LIMITATIONS.md), [validáció](VALIDATION.md) együtt adják a projekt tartós kontextusát. A tervezett és megvalósított képességeket mindig külön kell jelölni. Ellentmondó későbbi feladatnál a konkrét eltérést jelezni kell; a stratégiai célt nem módosítjuk hallgatólagosan. A technológia, UI-keretrendszer, autonómia és migráció nem válik elfogadottá pusztán ettől a dokumentumtól.
+
+## Windows-first cél és bizonyítandó konszolidáció
+
+Az elsődleges célkörnyezet a Lenovo 2560×1600, 16:10 asztali kijelző és egy Windows gépen működő, egységesen telepíthető termék. Ez **Windows-first, nem Windows-only**: a Linux működést és hordozható modulhatárokat meg kell őrizni. A teljes működéshez ne legyen kötelező külön Linux hardver. A Windows Service, platformadapter és helyi folyamatközi kommunikáció jelölt megoldás, nem elfogadott terv. Előbb a jelenlegi Engine/Validator OS-függőségeit, DNS-útvonalat, jogosultságokat, IPC/API/RBAC szerződést, telepítést és rollbacket kell bizonyítani izolált Windows prototípussal. A GUI bezárása vagy hibája mellett a védelmet az önálló Engine tartsa fenn. Az egy gép nem szünteti meg a security és privilege separation határait.
+
+A megőrzött P4/A és P4/A-I adatszerződések az egységes felület alapjai. A teljes snapshot szerializációja és tömörítése lehetséges későbbi szűk keresztmetszet; delta bevezetése csak méréssel indokolható. Az [élő elfogadás](P4AI-LIVE-ACCEPTANCE-REPORT.md) részleges eredményei nem tesznek minden kliensre vagy bindingra érvényes védelmi ígéretet.
