@@ -4,6 +4,8 @@ The weekly review seeks measurable research that could improve planned network d
 
 ## December 5, 2026 — P4/A-I measured source implementation
 
+The [AiSeNa intelligence architecture concept](AISENA_INTELLIGENCE_ARCHITECTURE_CONCEPT.md) preserves the E/J/K/N distinction from the available v1.0 concept and incorporates the accessible November 30 AiSeNa Architecture & Research Master Plan v0.1 as historical research input. Its outdated baseline and proposed budgets do not override current release evidence. This is not a measured model comparison, dependency choice or implemented P6 result.
+
 The accepted [P4/A investigation](P4A-NETWORK-GRAPH-SCALABILITY-REPORT.md), 207400 samples and decisions remain preserved. The [implementation report](P4AI-INDEXED-IDENTITY-GRAPH-INTEGRITY-REPORT.md) records immutable revision-scoped identity indexing, per-read ownership, graph referential integrity, omission compatibility and actual native GTK redraw acceptance. The same harness now compares preserved baseline methods with current methods in the same process, separating cold/warm/invalidation/full projection/serialization and an eight-reader batch. Larger stress fixtures remain outside policy admission; no production capacity claim follows.
 
 Long-term intent is preserved in [Product Vision](PRODUCT_VISION.md), [interaction concept](AISENA_VISUAL_INTERACTION_CONCEPT.md) and [topology concept](TOPOLOGY_VISUALIZATION_CONCEPT.md). No framework, migration, intelligence or voice technology is selected. Delta and DNS admission remain optional measured investigations; the historical 86 rejected requests remain OPEN. Orchestrator/Auditor is DETACHED / INACTIVE / DEFERRED INDEFINITELY; P8/P9 are preserved optional history, with Engine security mandatory.

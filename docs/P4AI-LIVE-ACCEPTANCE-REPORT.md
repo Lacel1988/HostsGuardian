@@ -34,6 +34,32 @@ Az Engine-owned éles snapshotot a telepített Monitor parser és topológia-val
 
 Három, körülbelül 10 másodperces státuszmintában ugyanaz az Engine PID, CPU 0,18–0,36%, working set körülbelül 142 MiB; státuszfájl 54–55 KiB. DNS received 104, az ablakban változatlan; failed, rejected, capacityDropped 0; újraindulás 0. A diagnosztikai processing p95 körülbelül 214–217 ms, upstream p95 14–17 ms, kis mintán. A publikáció körülbelül 4–6 másodpercenként frissült. Ez rövid nyugalmi smoke, nem terheléses kapacitás, SLA, P99 vagy grafikus frame-time elfogadás.
 
-## Minősítés és határ
+## Első acceptance-minősítés (a residual előtt)
 
 RC-integritás, mentés, korrigált deployment, új Engine/Monitor és WPF indítás, alap DNS, helyi globális policy-hatás és sértetlenség, valamint referenciazárt topológia **PASS**. Kliensenkénti policy-hatás, validált binding, natív Monitor redraw, ritka teljes gráfhiány UI, GUI-bezárási próba és terhelés/performance SLA **UNVERIFIED**; történeti 86 elutasítás **OPEN**. Ez nem általános security vagy kapacitás-elfogadás. A külön AiSeNa brainstorming-fájl feldolgozása nem igazolt. Termékforrás, új RC, Windows migráció, P4/B vagy grafikai implementáció nem történt. Orchestrator/Auditor: **DETACHED / INACTIVE / DEFERRED INDEFINITELY**.
+
+## 2026-12-05 célzott residual verification
+
+Ez a folytatás nem ismételte meg az RC-, backup-, rollout- vagy 390 tesztes regressziós ellenőrzést. Sem policy-írás, routermódosítás, szolgáltatás-újraindítás, új deployment, új függőség, sem production terhelés nem történt. A fenti záró minősítések a korábbi időpontot tükrözik; az alábbi célzott eredmények pontosítják őket.
+
+### Lenovo IPv4 binding és per-device hatás — binding PASS, enforcement UNVERIFIED
+
+A Lenovo aktív Wi-Fi IPv4 DNS-beállítása a routerre mutatott, nem közvetlenül a Vivo Engine-re. A Validator ugyanazzal a PID-del aktív volt; az Engine `READY` hitelesített IPC-t, `READY` passzív incoming-DNS capture-t, nem üres capture instance-t és pozitív (1-es) interface-generációt publikált. Aktív célzott validáció nem volt engedélyezve; a mód Passive. A LAN-megfigyelés pozitív generációja önmagában nem binding-bizonyíték. A WPF korábbi 0 számlálója egy rövid életű binding hiányát jelezte; nem jelentette a Validator kiesését.
+
+Korlátozott, normál Lenovo→Vivo IPv4 DNS-kérés után a változatlan globális policy szerinti sinkhole választ kaptuk. Az Engine-owned topológiai snapshotban a Lenovo regisztrált node-ja `Validated`, policy identity-je elérhető lett; a validált node-ok száma a mintában nőtt. A WPF friss Engine-olvasása 0 helyett aktív bindingot jelzett. Később, új DNS-kérés nélkül, a Lenovo binding `Unknown / unvalidated` állapotba tért vissza. A passzív claim élettartama legfeljebb 10 másodperc, a friss capture és kernel-MAC/interface korreláció szükséges. A P3/C-ben ugyanez a közvetlen kliensoldali, rövid TTL-ű bizonyíték szerepelt. A P4/A-I identity index csak olvasó megjelenítési projekció; a DNS enforcement külön `AddressBindingStore`-t használ. A megfigyelés nem támaszt alá P4/A-I binding-regressziót vagy állandó WPF-projekciós hibát. A 0 állapot igazolható oka a routerre irányított szokásos DNS-útvonal és az evidence lejárata; a WPF- és Engine-minták időpontját külön kell kezelni.
+
+A P3/C-ben a kliensspecifikus hatást egy engedélyezett, ideiglenes eszközszintű ütemezés UDP/TCP előtt/közben/után próbája igazolta, majd a szabályt eltávolították és az eredeti policy-t visszaállították. A jelenlegi policy-ban a Lenovohoz nincs saját device override. Policy-írás és új szabály tilalma mellett ugyanennek a kliensnek a **per-device enforcement hatása UNVERIFIED**. A sikeres DNS-válasz vagy az átmeneti validált DeviceId önmagában nem bizonyít eltérő eszközszintű szabályalkalmazást. IPv6 passzív eszközattribúció továbbra sem támogatott; a teljes kliensoldali resolver-lefedettség szintén **UNVERIFIED**.
+
+### WPF és Engine függetlenség — PASS az elvégzett próbában
+
+A WPF szabályos bezárása előtt és után az Engine és Validator szolgáltatás aktív maradt, PID-jük nem változott, újraindulás-számlálójuk 0, a helyi DNS egy tiltott és egy engedélyezett névre megfelelő választ adott, a policy SHA256 továbbra is `753a01953f430605942f3ec90cca547eec5a8ce139cd0863b2b1a6f6cf42dde4`. A jelenlegi P4/A-I WPF release újraindult, a felhasználó saját Admin-fiókjával manuálisan belépett, és a Dashboard megnyílt. A jelszó nem került az ellenőrzési folyamatba. Ez a normál GUI-bezárás melletti Engine-függetlenséget igazolja; nem helyettesít crash/fault-injection próbát.
+
+### Natív Monitor — célzott redraw PASS
+
+A felhasználó által megosztott Vivo-képen az új Monitor Topology nézete ténylegesen kirajzolódott, a hitelesített Validator IPC és passzív capture READY, interface-generáció 1, a Lenovo kártya a friss kérés előtt `Unknown / unvalidated`. A felhasználó a nyitott natív nézetben, egy normál Lenovo→Vivo DNS-kérés után közvetlenül megfigyelte a Lenovo binding-sor `Validated` állapotát és annak körülbelül 10 másodperc utáni visszaállását. Ez az adott, természetes adatváltozásra történő újrarajzolás **PASS**; a privát screenshot és hálózati azonosítók nem kerülnek Gitbe. A `WholeGraphUnavailable` éles UI-esete **UNVERIFIED**; szintetikus production topológiát nem generáltunk.
+
+### Megmaradt határ és platformvizsgálati bemenet
+
+Igazolt funkcionális regresszió, amely a Windows-first platformfüggőségi vizsgálat előtt korrekciót igényelne: **nincs**. A per-device policy-hatás, IPv6 eszközbinding, resolver-lefedettség, ritka gráfhiány UI, történeti 86 DNS-elutasítás és hosszú távú production terhelés **UNVERIFIED/OPEN** a fent jelölt hatókör szerint; utóbbi kettő nem része ennek a residual feladatnak. A következő platformvizsgálatnak a Windows DNS-útvonal és rendszerindítás, a passzív capture/Validator-egyenérték, rövid TTL és session/capture epoch, hitelesített IPC, egyhardveres szolgáltatás-életciklus, jogosultság/RBAC, GUI-függetlenség, telepítés/rollback és Linux-paritás bizonyítékait kell összegyűjtenie, implementáció nélkül.
+
+Az [AiSeNa intelligenciaarchitektúra-koncepció](AISENA_INTELLIGENCE_ARCHITECTURE_CONCEPT.md) külön stratégiai eredmény. A rendelkezésre álló v1.0 koncepciót és az AiSeNa Architecture & Research Master Plan v0.1 kutatási tervet felhasználtuk, E/J/K/N jelentését megtartottuk. A teljes régi brainstorming nem állt rendelkezésre. A történeti Master Plan korábbi baseline-ja és számszerű céljavaslatai nem írják felül a frissebb repository-bizonyítékot vagy a jelen feladat követelményeit. A dokumentum nem állít kész P6-implementációt és nem indít új fejlesztési fázist.

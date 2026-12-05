@@ -38,6 +38,8 @@ Az Orchestrator nem előfeltétele a normál fejlesztésnek, buildnek/tesztelés
 
 ## Windows-first cél és bizonyítandó konszolidáció
 
+Az [AiSeNa intelligenciaarchitektúra-koncepció](AISENA_INTELLIGENCE_ARCHITECTURE_CONCEPT.md) különíti el az elfogadott intelligenciairányt, a kutatási hipotéziseket, a technológiai jelölteket és a ténylegesen nem implementált P6-képességeket.
+
 Az elsődleges célkörnyezet a Lenovo 2560×1600, 16:10 asztali kijelző és egy Windows gépen működő, egységesen telepíthető termék. Ez **Windows-first, nem Windows-only**: a Linux működést és hordozható modulhatárokat meg kell őrizni. A teljes működéshez ne legyen kötelező külön Linux hardver. A Windows Service, platformadapter és helyi folyamatközi kommunikáció jelölt megoldás, nem elfogadott terv. Előbb a jelenlegi Engine/Validator OS-függőségeit, DNS-útvonalat, jogosultságokat, IPC/API/RBAC szerződést, telepítést és rollbacket kell bizonyítani izolált Windows prototípussal. A GUI bezárása vagy hibája mellett a védelmet az önálló Engine tartsa fenn. Az egy gép nem szünteti meg a security és privilege separation határait.
 
 A megőrzött P4/A és P4/A-I adatszerződések az egységes felület alapjai. A teljes snapshot szerializációja és tömörítése lehetséges későbbi szűk keresztmetszet; delta bevezetése csak méréssel indokolható. Az [élő elfogadás](P4AI-LIVE-ACCEPTANCE-REPORT.md) részleges eredményei nem tesznek minden kliensre vagy bindingra érvényes védelmi ígéretet.

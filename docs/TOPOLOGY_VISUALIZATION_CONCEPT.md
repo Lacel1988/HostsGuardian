@@ -18,6 +18,8 @@ Stabil ID, konzisztens generation/expiry, referenciazárt node/él/network snaps
 
 ## Közös jelenlét és későbbi egységes GUI
 
+Az [AiSeNa intelligenciaarchitektúra-koncepció](AISENA_INTELLIGENCE_ARCHITECTURE_CONCEPT.md) az Engine-owned, bizonyítékkal jelölt topológiát elemzési bemenetként kezeli; tanult score nem válik fizikai link vagy DeviceId-binding bizonyítékává.
+
 A későbbi Engine-owned presence projection ugyanazt az eredményt adja WPF Devices/Details, Monitor Topology/Device DNS és az egységes AiSeNa GUI számára. Presence: Online/Offline/Unknown. Ettől független activity: Active/Idle/Unknown. Last Seen és Last Online külön, valódi observation és pozitív online evidence szerint; egy read időpontja ne fiatalítsa őket. Regisztrált, jelenleg offline/unknown eszköz ne tűnjön el automatikusan. Hiányzó DNS-forgalom önmagában nem Offline vagy bypass bizonyíték. Indokolatlan numerikus confidence scoring nem cél.
 
 Az AiSeNa-központú felület ezt a közös adatmodellt használja majd. A külön Linux Monitor teljes vizuális újraírása nem automatikusan szükséges köztes lépés. P4/B konkrét implementáció csak elfogadott vizuális referencia és architekturális döntés után; új keretrendszer, teljes presence-rendszer és infrastruktúra-implementáció ebben a fázisban nem történik.

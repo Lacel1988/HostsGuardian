@@ -68,6 +68,8 @@ Investigate evidence-based grouping of the domains used by a service. Define cat
 
 ## AiSeNa
 
+The [intelligence architecture concept](AISENA_INTELLIGENCE_ARCHITECTURE_CONCEPT.md) records optional P6/A–P6/I internal research slices, a neuro-symbolic hypothesis, memory/intent/voice candidates and cross-cutting Engine security gates. This does not start P6 or impose a fixed sequence.
+
 The [product vision](PRODUCT_VISION.md) defines AiSeNa as the future central visual and interaction element of the whole product. [The interaction concept](AISENA_VISUAL_INTERACTION_CONCEPT.md) preserves abstract geoid identity, vertical navigation, Hungarian/English text/voice/click interaction and three later visual alternatives. These are intended capabilities, not delivered intelligence or a framework decision. The Engine retains execution authority and required approvals; no automatic policy authority or AI deployment is approved here.
 
 ## Monitoring and user experience

@@ -18,6 +18,8 @@ Navigáció, adatolvasás és policy-művelet kezdeményezése külön képessé
 
 ## Három egyenrangúan használható interakciós mód
 
+Az intent, tudás és memória kutatási határát az [intelligenciaarchitektúra-koncepció](AISENA_INTELLIGENCE_ARCHITECTURE_CONCEPT.md) rögzíti; a vizuális jelenlét nem állíthat nem igazolt következtetést vagy végrehajtást.
+
 Hagyományos kattintás/navigáció, szöveges kérdés/utasítás és hangalapú kérdés/utasítás egészítse ki egymást. A hang ne csak diktálás legyen: a funkciók természetes nyelvű elérése, eredmények értelmezése és a megfelelő nézet megnyitása a cél. Kezdeti nyelvek magyar és angol, további nyelvek később vizsgálhatók. Felismerési pontosság, késleltetés, hardver- és költségigény mérendő. Érthetően jelezze a félreértést, a hiányzó adatot és a képességhatárt; ne találjon ki teljesített műveletet.
 
 ## Későbbi, valóban különböző vizuális alternatívák

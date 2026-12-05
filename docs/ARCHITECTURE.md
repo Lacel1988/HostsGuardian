@@ -4,6 +4,8 @@ The active source remains in the rc2 directory. See [Current State](CURRENT_STAT
 
 ## Responsibilities
 
+The proposed AiSeNa memory, intent and bounded-autonomy layers are specified as research, not deployed components, in the [intelligence architecture concept](AISENA_INTELLIGENCE_ARCHITECTURE_CONCEPT.md). Engine authorization and enforcement remain authoritative.
+
 - **Linux Engine:** executes authorized DNS rules, owns policy persistence, user/session management, API authorization and policy audit.
 - **Windows WPF Control Center:** presents Engine readback and authenticated user controls. It does not become an independent DNS enforcement service.
 - **Linux monitoring:** observes diagnostics and evidence. It does not acquire policy decision authority.

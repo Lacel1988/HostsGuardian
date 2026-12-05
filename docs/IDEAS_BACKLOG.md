@@ -38,6 +38,8 @@ Multi-vendor, capability-based read-only router/AP/gateway discovery; IPv4, IPv6
 
 ## P6 — AiSeNa
 
+The [intelligence architecture concept](AISENA_INTELLIGENCE_ARCHITECTURE_CONCEPT.md) supplies the research and measurement questions for neural, symbolic and episodic memory, task-scoped knowledge, LLM-independent intent/voice, bounded autonomy and adversarial learning. Candidate models and P6/A–P6/I slices remain unselected; no production AI or model installation is authorized by this backlog.
+
 Second-level evidence-based analysis and explainable recommendations; future central visual/interacting AiSeNa, not only a chatbot panel. Preserve neuro-symbolic approaches, symbolic/adaptive knowledge, episodic memory, parameter adaptation, Hungarian/English voice/text and resource-aware local options as research directions. No full-size local or mandatory external LLM, learning mechanism, Whisper choice or C#/Python split is finalized; see [product vision](PRODUCT_VISION.md). No intelligence implementation occurs in P4/A-I.
 
 ## Existing ideas and technical debt
