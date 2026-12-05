@@ -59,7 +59,7 @@ public sealed class DnsProxyServer : IAsyncDisposable
             UdpClient listener;
             try
             {
-                var binding = DnsListenerSocket.Bind(SocketType.Dgram, _settings.DnsPort, _settings.EnableIpv6Dns);
+                var binding = DnsListenerSocket.Bind(SocketType.Dgram, _settings);
                 listener = new UdpClient(binding.Socket.AddressFamily);
                 listener.Client.Dispose(); listener.Client = binding.Socket;
                 RuntimeStatus.SetIpv6UdpState(binding.Ipv6State);

@@ -16,7 +16,8 @@ if (args.Length > 0 && args[0] == "--initialize-admin")
     catch { Console.Error.WriteLine("Initialization failed. Check the private directory, password requirements and existing store."); Environment.ExitCode = 1; }
     return Environment.ExitCode;
 }
-if (args.Length > 0) { Console.Error.WriteLine("Unsupported arguments"); return 1; }
+var isolatedFixture = args.Length > 0 && args[0] == "--isolated-fixture";
+if (args.Length > 0 && !isolatedFixture) { Console.Error.WriteLine("Unsupported arguments"); return 1; }
 
 static string ReadPassword()
 {
@@ -43,6 +44,7 @@ using var terminate = OperatingSystem.IsLinux()
 
 try
 {
+    if (isolatedFixture) return await IsolatedFixtureHost.RunAsync(args[1..], shutdown);
     var credentialsDirectory = Environment.GetEnvironmentVariable("CREDENTIALS_DIRECTORY");
     var config = new EngineConfig
     {

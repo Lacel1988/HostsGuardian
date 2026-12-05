@@ -7,6 +7,12 @@ using HostsGuardian.Core.Models;
 using HostsGuardian.Core.Services;
 using HostsGuardian.DnsEngine;
 
+if (args is ["--engine-stage1", var stage1Artifacts, var stage1Engine])
+{
+    await EngineStage1Tests.RunAsync(stage1Artifacts, stage1Engine);
+    return;
+}
+
 if(args.Contains("--fingerprint-observe"))
 {
     await FingerprintDiscovery.RefreshAsync();

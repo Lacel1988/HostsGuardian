@@ -39,7 +39,7 @@ public sealed class TcpDnsServer : IAsyncDisposable
             Socket? listener = null;
             try
             {
-                var binding = DnsListenerSocket.Bind(SocketType.Stream, _settings.DnsPort, _settings.EnableIpv6Dns);
+                var binding = DnsListenerSocket.Bind(SocketType.Stream, _settings);
                 listener = binding.Socket;
                 listener.Listen(MaximumConnections);
                 _status.SetIpv6TcpState(binding.Ipv6State);

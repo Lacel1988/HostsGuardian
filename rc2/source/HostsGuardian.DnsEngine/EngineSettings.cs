@@ -14,6 +14,8 @@ public sealed record EngineSettings(
     public int UpstreamRetryCount { get; init; } = 1;
     public IPEndPoint? FallbackEndpoint { get; init; }
     public int MaxConcurrentUdpRequests { get; init; } = 16;
+    internal IPAddress? FixtureDnsAddress { get; init; }
+    internal bool IsolatedFixture => FixtureDnsAddress is not null;
     public static EngineSettings FromConfig(EngineConfig config)
     {
         ValidatePort(config.DnsListenPort, "DNS");

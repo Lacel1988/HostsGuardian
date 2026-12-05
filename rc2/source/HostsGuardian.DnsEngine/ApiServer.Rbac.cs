@@ -45,6 +45,7 @@ public sealed partial class ApiServer
         if (path == "/v1/auth/logout" && request.Method == "POST") { users.Logout(token!); context.Response.StatusCode = 204; return true; }
         if (path == "/v1/analyst" && request.Method == "POST")
         {
+            if (_settings.IsolatedFixture) throw new AuthFailure(404, "Not found");
             await ForwardAnalyst(context, actor, token!); return true;
         }
         if (path == "/v1/users" && request.Method == "GET") { await context.Response.WriteAsJsonAsync(users.List(actor)); return true; }
@@ -179,7 +180,7 @@ public sealed partial class ApiServer
             LanDeviceObservation[] observed = [];
             if (kind == "observation")
             {
-                var neighbors = PassiveIdentityEvidence.Read();
+                var neighbors = ReadIdentityEvidence();
                 observed = LanObservationStore.Shared.Observe(neighbors, DateTimeOffset.UtcNow);
             }
             Guid deviceId = target;

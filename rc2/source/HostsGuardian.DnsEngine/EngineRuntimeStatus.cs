@@ -11,6 +11,7 @@ public interface IEngineRuntimeStatus
 public sealed class EngineRuntimeStatus : IEngineRuntimeStatus
 {
     public EngineDiagnostics? Diagnostics { get; internal set; }
+    internal bool IsolatedFixture => _settings.IsolatedFixture;
     internal PolicyStateSnapshot PolicyForDiagnostics => _policy.GetSnapshot();
     private readonly EngineSettings _settings;
     private readonly string _instanceId;
@@ -54,8 +55,10 @@ public sealed class EngineRuntimeStatus : IEngineRuntimeStatus
         {
             var policy = _policy.GetSnapshot();
             var upstream = _upstream.GetSnapshot();
-            var evidence = HostsGuardian.Core.Services.DnsCoverageEvidence.Read();
-            var coverage = DnsCoverage.Evaluate(_udpState == "Listening" && _tcpState == "Listening",
+            var evidence = IsolatedFixture ? new DnsCoverage { HostEvidence = "Isolated loopback fixture" } :
+                HostsGuardian.Core.Services.DnsCoverageEvidence.Read();
+            var coverage = DnsCoverage.Evaluate(_settings.FixtureDnsAddress?.AddressFamily != System.Net.Sockets.AddressFamily.InterNetworkV6 &&
+                _udpState == "Listening" && _tcpState == "Listening",
                 _ipv6UdpState == "Listening" && _ipv6TcpState == "Listening", evidence.HostIpv6Active) with
             { HostIpv6Active = evidence.HostIpv6Active, HostCachedIpv6Resolvers = evidence.HostCachedIpv6Resolvers, HostEvidence = evidence.HostEvidence };
             return new DnsServiceStatus

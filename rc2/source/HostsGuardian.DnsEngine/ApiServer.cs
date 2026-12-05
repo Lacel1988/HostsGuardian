@@ -7,6 +7,7 @@ using HostsGuardian.Core.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
 namespace HostsGuardian.DnsEngine;
@@ -128,7 +129,23 @@ public sealed partial class ApiServer : IAsyncDisposable
     {
         if (_usersRequired && (_users == null || !_users.Initialized))
             throw new ManagementUnavailableException("User authorization unavailable; restore the private initialized user store");
-        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = Array.Empty<string>() });
+        var options = settings.IsolatedFixture
+            ? new WebApplicationOptions
+            {
+                Args = [$"--{WebHostDefaults.PreventHostingStartupKey}=true"],
+                ContentRootPath = Path.GetDirectoryName(settings.PolicyFilePath),
+                EnvironmentName = "Production"
+            }
+            : new WebApplicationOptions { Args = [] };
+        var builder = WebApplication.CreateBuilder(options);
+        if (settings.IsolatedFixture)
+        {
+            builder.Configuration.Sources.Clear();
+            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [WebHostDefaults.PreventHostingStartupKey] = "true"
+            });
+        }
         // Retain Phase 4's prohibition on automatic request/header/body diagnostics.
         builder.Logging.ClearProviders();
         builder.WebHost.ConfigureKestrel(server =>
@@ -271,6 +288,7 @@ public sealed partial class ApiServer : IAsyncDisposable
         }
         if (context.Request.Method == "POST" && path == "/v2/bindings/replace")
         {
+            if (_settings.IsolatedFixture) { context.Response.StatusCode = 404; return; }
             using var document = await ReadRequestDocumentAsync(context);
             if (!document.RootElement.TryGetProperty("expectedGeneration", out _)) throw new ArgumentException();
             var request = document.RootElement.Deserialize<BindingReplace>(PolicyPersistence.JsonOptions) ?? throw new ArgumentException();
@@ -280,6 +298,7 @@ public sealed partial class ApiServer : IAsyncDisposable
         }
         if (context.Request.Method == "POST" && path == "/v2/discovery/refresh")
         {
+            if (_settings.IsolatedFixture) { context.Response.StatusCode = 404; return; }
             using var document=await ReadRequestDocumentAsync(context);
             if(document.RootElement.EnumerateObject().Any())throw new ArgumentException();
             var networkRefresh=HostsGuardian.Core.Services.LanDiscoveryRefresh.RefreshAsync(context.RequestAborted);
@@ -315,13 +334,13 @@ public sealed partial class ApiServer : IAsyncDisposable
                 await context.Response.WriteAsJsonAsync(new { ok = true, engine = "HostsGuardian.DnsEngine", apiVersion = 1 });
                 return true;
             case "/v2/identity-evidence":
-                await context.Response.WriteAsJsonAsync(HostsGuardian.Core.Services.PassiveIdentityEvidence.Read());
+                await context.Response.WriteAsJsonAsync(ReadIdentityEvidence());
                 return true;
             case "/v2/discovery":
                 var lan=(_runtimeStatus as EngineRuntimeStatus)?.Diagnostics?.Snapshot().Devices?.LanDevices;
                 if (lan is null)
                 {
-                    var network = HostsGuardian.Core.Services.PassiveIdentityEvidence.Read();
+                    var network = ReadIdentityEvidence();
                     var now = DateTimeOffset.UtcNow;
                     var observed = HostsGuardian.Core.Services.LanObservationStore.Shared.Observe(network, now);
                     lan = observed;
@@ -389,6 +408,9 @@ public sealed partial class ApiServer : IAsyncDisposable
                 return false;
         }
     }
+
+    private NetworkIdentityEvidence[] ReadIdentityEvidence() =>
+        _settings.IsolatedFixture ? [] : PassiveIdentityEvidence.Read();
 
     private static async Task<JsonDocument> ReadRequestDocumentAsync(HttpContext context)
     {

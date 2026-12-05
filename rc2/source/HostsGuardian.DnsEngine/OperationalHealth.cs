@@ -113,9 +113,16 @@ public sealed class EngineDiagnostics
             return new(1, _instance, DateTimeOffset.UtcNow, _telemetry.Counters(), _telemetry.Pressure(),
                 _telemetry.UpstreamLatency.Snapshot(), _telemetry.ProcessingLatency.Snapshot(), _telemetry.Resolvers(),
                 new((ticks - _startTicks) / (double)Stopwatch.Frequency, _cpu, memory, Environment.ProcessId, _started,
-                    typeof(EngineDiagnostics).Assembly.GetName().Version?.ToString() ?? "Unknown"), Health.Overall, Health.Components()) { Devices = _telemetry.Devices.Snapshot(
-                        policy.Policy ?? FullDnsPolicy.Empty, _instance, policy.Revision, DateTimeOffset.UtcNow) };
+                    typeof(EngineDiagnostics).Assembly.GetName().Version?.ToString() ?? "Unknown"), Health.Overall, Health.Components())
+                { Devices = ReadDeviceDiagnostics(policy, DateTimeOffset.UtcNow) };
         }
+    }
+    private DeviceDiagnosticsSnapshot ReadDeviceDiagnostics(PolicyStateSnapshot policy, DateTimeOffset now)
+    {
+        var full = policy.Policy ?? FullDnsPolicy.Empty;
+        return _status.IsolatedFixture
+            ? _telemetry.Devices.Snapshot(full, _instance, policy.Revision, now, [])
+            : _telemetry.Devices.Snapshot(full, _instance, policy.Revision, now);
     }
     public void EvaluateOnce()
     { var snapshot = Snapshot(); Health.Evaluate(_status.GetSnapshot(), snapshot.Counters, snapshot.UpstreamLatency, snapshot.SnapshotUtc); }

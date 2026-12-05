@@ -44,7 +44,7 @@ public sealed class LocalMonitorStatusPublisher
         if(_policy is not null && _bindings is not null && snapshot.Diagnostics?.Devices is {} devices)
         {
             string[] gateways=[];
-            try{gateways=System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces().Where(n=>n.OperationalStatus==System.Net.NetworkInformation.OperationalStatus.Up)
+            try{if(runtime?.IsolatedFixture!=true)gateways=System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces().Where(n=>n.OperationalStatus==System.Net.NetworkInformation.OperationalStatus.Up)
                 .SelectMany(n=>n.GetIPProperties().GatewayAddresses).Select(g=>g.Address.ToString()).Take(8).ToArray();}catch(System.Net.NetworkInformation.NetworkInformationException){}
             var topology = HostsGuardian.Core.Services.TopologyProjection.Build(pinnedPolicy?.Policy ?? _policy(),devices.LanDevices,_bindings(),snapshot.EmittedAtUtc,gateways:gateways,resolvers:snapshot.Diagnostics?.Resolvers);
             var graph = topology.Completeness!; var source = devices.Completeness ?? new ProjectionCompleteness { InputTruncationExact = false };
