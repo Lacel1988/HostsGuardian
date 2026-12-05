@@ -2,6 +2,10 @@
 
 The weekly review seeks measurable research that could improve planned network discovery, DNS evidence and topology processing. This document is a record, not a governance mechanism.
 
+## December 5, 2026 — Windows-first platform and storage assessment
+
+The [platform assessment](WINDOWS_FIRST_ARCHITECTURE_ASSESSMENT.md), [targeted storage inventory and lifecycle](STORAGE_AND_ARTIFACT_LIFECYCLE_CONCEPT.md) and [adaptive storage pilot](AISENA_ADAPTIVE_STORAGE_AND_COMPRESSION_RESEARCH.md) record the source audit, Lenovo measurements and synthetic round-trip/lookup evidence. Windows consolidation and production storage selection remain unverified.
+
 ## December 5, 2026 — P4/A-I measured source implementation
 
 The [AiSeNa intelligence architecture concept](AISENA_INTELLIGENCE_ARCHITECTURE_CONCEPT.md) preserves the E/J/K/N distinction from the available v1.0 concept and incorporates the accessible November 30 AiSeNa Architecture & Research Master Plan v0.1 as historical research input. Its outdated baseline and proposed budgets do not override current release evidence. This is not a measured model comparison, dependency choice or implemented P6 result.

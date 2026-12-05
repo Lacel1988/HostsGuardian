@@ -32,6 +32,8 @@ Az elérhető v1.0 koncepció elsősorban termék-, platform- és vizuális tém
 
 ## Háromrészes tudás- és memóriamodell
 
+**K/N** Az [adaptív tárolási kutatás](AISENA_ADAPTIVE_STORAGE_AND_COMPRESSION_RESEARCH.md) szintetikus pilotból és hozzáférési mintákból kiindulva részletezi a konszolidációt, a retentiont és a későbbi AI-haszon mérését. A [tárhely-koncepció](STORAGE_AND_ARTIFACT_LIFECYCLE_CONCEPT.md) rögzíti a felhasználói tárolás, a védett tudás és a modellek életciklusát.
+
 | Terület | **E — Kutatási cél** | **K/N — Ellenőrzendő határ** |
 | --- | --- | --- |
 | **Neurális memória** | Minták, eszközazonosítási támogatás, rendellenesség- és viselkedéselemzés; matematikai paraméterek, súlyok és eltolások kontrollált adaptációja. | Statisztikai baseline és kis modell összevetése; tanult valószínűség kalibrálása, téves találatok és drift mérése. Nem helyettesíti a Validator/binding bizonyítékát. |

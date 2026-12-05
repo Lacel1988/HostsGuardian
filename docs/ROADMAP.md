@@ -22,6 +22,8 @@ P3/C remains PASS and closed within its accepted scope; evidence remains in [clo
 
 ### Proposed Windows-first and visual engineering sequence
 
+The [platform assessment](WINDOWS_FIRST_ARCHITECTURE_ASSESSMENT.md) defines the isolated Windows prototype gates. The [storage and artifact concept](STORAGE_AND_ARTIFACT_LIFECYCLE_CONCEPT.md) and [adaptive storage pilot](AISENA_ADAPTIVE_STORAGE_AND_COMPRESSION_RESEARCH.md) record parallel research. Prototype implementation and deployment require separate acceptance.
+
 After the limited P4/A-I live acceptance: map Windows/Linux platform dependencies; build an isolated Windows Engine/Validator feasibility prototype; prove one-hardware functional/security parity and rollback; prepare at least three P4/B visual PoCs/mockups; obtain the user's design and technology choice; then implement a unified GUI architecture and measure Visual Performance Engineering. This is a proposed order, not an automatic migration. Lenovo 2560×1600 desktop-first is the initial visual target, with DPI and other desktop resolutions separately tested. The Linux capability remains; no mandatory Linux hardware should be needed for the eventual unified product. Monitor/UI replacement and full delta processing are not prerequisites without evidence. The visual renderer must allow decorative effects to be disabled and paused without stopping Engine, topology, intelligence or voice/text functions. Compare 60 FPS active target and optional 120 FPS against frame pacing, energy and concurrent DNS behavior before fixing thresholds.
 
 ### P4/A — Investigation, algorithms, scaling and DNS admission

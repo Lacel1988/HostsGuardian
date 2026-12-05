@@ -4,6 +4,8 @@ The active source remains in the rc2 directory. See [Current State](CURRENT_STAT
 
 ## Responsibilities
 
+The [Windows-first assessment](WINDOWS_FIRST_ARCHITECTURE_ASSESSMENT.md) maps the RC.2 platform dependencies, service trust boundaries and isolated parity checks. The [storage and artifact concept](STORAGE_AND_ARTIFACT_LIFECYCLE_CONCEPT.md) covers proposed machine-local state, selectable optional data locations and installer lifecycle.
+
 The proposed AiSeNa memory, intent and bounded-autonomy layers are specified as research, not deployed components, in the [intelligence architecture concept](AISENA_INTELLIGENCE_ARCHITECTURE_CONCEPT.md). Engine authorization and enforcement remain authoritative.
 
 - **Linux Engine:** executes authorized DNS rules, owns policy persistence, user/session management, API authorization and policy audit.

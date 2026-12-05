@@ -10,6 +10,8 @@ P3/C remains PASS and closed within its accepted scope. The accepted [P4/A inves
 
 [Product Vision](PRODUCT_VISION.md) is the durable AiSeNa strategy, with separate [interaction](AISENA_VISUAL_INTERACTION_CONCEPT.md) and [topology](TOPOLOGY_VISUALIZATION_CONCEPT.md) concepts. AiSeNa intelligence, voice, one-hardware migration and a new GUI remain planned. Historical DNS rejections, topology history marking, shared presence and infrastructure/coverage limits remain open in [Roadmap](ROADMAP.md), [Backlog](IDEAS_BACKLOG.md) and [Known Limitations](KNOWN_LIMITATIONS.md). P4/B and P5–P9 implementation have not begun. Orchestrator/Auditor is **DETACHED / INACTIVE / DEFERRED INDEFINITELY**, not a development or product-acceptance dependency; source/GOV/evidence are preserved. Engine security remains compulsory.
 
+For the subsequent rollout and current release roles, see the [P4/A-I live and residual report](P4AI-LIVE-ACCEPTANCE-REPORT.md). The [Windows-first assessment](WINDOWS_FIRST_ARCHITECTURE_ASSESSMENT.md) uses that later runtime evidence.
+
 ## Historical checkpoint sections
 
 The dated statements below describe their original checkpoint; they do not supersede the current summary above.

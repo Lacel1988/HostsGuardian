@@ -38,6 +38,8 @@ Az Orchestrator nem előfeltétele a normál fejlesztésnek, buildnek/tesztelés
 
 ## Windows-first cél és bizonyítandó konszolidáció
 
+Elfogadott termékkövetelmény, hogy a felhasználó a Settings Storage & Memory területén kiválaszthassa a konfigurálható alkalmazásadatok helyét, megtekintse a kategóriánkénti fogyasztást, és szabályozhassa az opcionálisan növekvő adatok méretét és megőrzését. A védett állapot, karbantartási előnézet és ellenőrzött adathely-váltás követelményeit a [tárhely-koncepció](STORAGE_AND_ARTIFACT_LIFECYCLE_CONCEPT.md) rögzíti. A [Windows-first vizsgálat](WINDOWS_FIRST_ARCHITECTURE_ASSESSMENT.md) az egyhardveres prototípus bizonyítási kapuit részletezi.
+
 Az [AiSeNa intelligenciaarchitektúra-koncepció](AISENA_INTELLIGENCE_ARCHITECTURE_CONCEPT.md) különíti el az elfogadott intelligenciairányt, a kutatási hipotéziseket, a technológiai jelölteket és a ténylegesen nem implementált P6-képességeket.
 
 Az elsődleges célkörnyezet a Lenovo 2560×1600, 16:10 asztali kijelző és egy Windows gépen működő, egységesen telepíthető termék. Ez **Windows-first, nem Windows-only**: a Linux működést és hordozható modulhatárokat meg kell őrizni. A teljes működéshez ne legyen kötelező külön Linux hardver. A Windows Service, platformadapter és helyi folyamatközi kommunikáció jelölt megoldás, nem elfogadott terv. Előbb a jelenlegi Engine/Validator OS-függőségeit, DNS-útvonalat, jogosultságokat, IPC/API/RBAC szerződést, telepítést és rollbacket kell bizonyítani izolált Windows prototípussal. A GUI bezárása vagy hibája mellett a védelmet az önálló Engine tartsa fenn. Az egy gép nem szünteti meg a security és privilege separation határait.
